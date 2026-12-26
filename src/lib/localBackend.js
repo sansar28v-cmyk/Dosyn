@@ -52,10 +52,22 @@ function localHash(pw) {
   return btoa(unescape(encodeURIComponent(`dosyn:${pw}`)));
 }
 
+function getLatestTodayLogs(logs, todayStr) {
+  const map = new Map();
+  const sorted = [...logs]
+    .filter((l) => l.date === todayStr)
+    .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+  for (const log of sorted) {
+    const key = `${log.medicineId}::${log.scheduledTime || ''}`;
+    map.set(key, log);
+  }
+  return Array.from(map.values());
+}
+
 function makeAnalytics(meds, logs) {
   const todayStr = new Date().toISOString().slice(0, 10);
   const totalScheduledDaily = meds.reduce((sum, m) => sum + Math.max(1, m.times?.length || 1), 0);
-  const todayLogs = logs.filter((l) => l.date === todayStr);
+  const todayLogs = getLatestTodayLogs(logs, todayStr);
   const takenToday = todayLogs.filter((l) => l.status === 'taken').length;
   const missedToday = todayLogs.filter((l) => l.status === 'missed').length;
   const skippedToday = todayLogs.filter((l) => l.status === 'skipped').length;
@@ -237,18 +249,28 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
   }
   if (path === '/api/logs' && method === 'POST') {
     const med = db.medicines.find((m) => m.id === body.medicineId && m.userId === session.id);
+    const logDate = body.date || new Date().toISOString().slice(0, 10);
+    const slotTime = body.scheduledTime || '';
+    const existingIdx = db.logs.findIndex(
+      (l) => l.userId === session.id && l.medicineId === body.medicineId && l.date === logDate && (l.scheduledTime || '') === slotTime
+    );
+    const prevStatus = existingIdx >= 0 ? db.logs[existingIdx].status : null;
     const log = {
-      id: `l-${Date.now()}`,
+      id: existingIdx >= 0 ? db.logs[existingIdx].id : `l-${Date.now()}`,
       userId: session.id,
       medicineId: body.medicineId,
-      date: body.date || new Date().toISOString().slice(0, 10),
-      scheduledTime: body.scheduledTime || '',
+      date: logDate,
+      scheduledTime: slotTime,
       timestamp: new Date().toISOString(),
       status: body.status,
       notes: body.notes || '',
     };
-    db.logs.push(log);
-    if (med && body.status === 'taken' && med.quantity > 0) med.quantity = Math.max(0, med.quantity - 1);
+    if (existingIdx >= 0) db.logs[existingIdx] = log;
+    else db.logs.push(log);
+    if (med) {
+      if (body.status === 'taken' && prevStatus !== 'taken' && med.quantity > 0) med.quantity = Math.max(0, med.quantity - 1);
+      else if (prevStatus === 'taken' && body.status !== 'taken') med.quantity += 1;
+    }
     saveDB(db);
     return { log, medicine: med };
   }

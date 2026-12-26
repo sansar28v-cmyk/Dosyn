@@ -2,7 +2,7 @@ import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 
 /**
- * Animated circular progress ring for healthcare adherence KPIs.
+ * Animated circular progress ring with exact optical centering.
  */
 export const CircularProgress = ({
   value = 0,
@@ -24,7 +24,7 @@ export const CircularProgress = ({
       className={`relative inline-flex items-center justify-center shrink-0 ${className}`}
       style={{ width: size, height: size }}
     >
-      <svg width={size} height={size} className="-rotate-90">
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90 block">
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -44,10 +44,10 @@ export const CircularProgress = ({
           strokeDasharray={circumference}
           initial={prefersReduced ? { strokeDashoffset: targetOffset } : { strokeDashoffset: circumference }}
           animate={{ strokeDashoffset: targetOffset }}
-          transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
         />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pt-0.5">
         {children}
       </div>
     </div>

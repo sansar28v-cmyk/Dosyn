@@ -326,21 +326,27 @@ app.post('/api/logs', requireAuth, (req, res) => {
   if (!med) return res.status(404).json({ error: 'Medicine not found.' });
 
   const today = date || new Date().toISOString().slice(0, 10);
+  const slotTime = scheduledTime || (med.times && med.times[0]) || '';
+  const existingIdx = store.logs.findIndex(
+    (l) => l.userId === req.user.id && l.medicineId === medicineId && l.date === today && (l.scheduledTime || '') === slotTime
+  );
+  const prevStatus = existingIdx >= 0 ? store.logs[existingIdx].status : null;
   const newLog = {
-    id: `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    id: existingIdx >= 0 ? store.logs[existingIdx].id : `log-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
     userId: req.user.id,
     medicineId,
     date: today,
-    scheduledTime: scheduledTime || (med.times && med.times[0]) || '',
+    scheduledTime: slotTime,
     timestamp: new Date().toISOString(),
     status,
     notes: String(notes || ''),
   };
 
-  store.logs.push(newLog);
+  if (existingIdx >= 0) store.logs[existingIdx] = newLog;
+  else store.logs.push(newLog);
 
-  // Decrement inventory when taken
-  if (status === 'taken' && med.quantity > 0) {
+  // Update inventory accurately on status transitions
+  if (status === 'taken' && prevStatus !== 'taken' && med.quantity > 0) {
     med.quantity = Math.max(0, med.quantity - 1);
     if (med.quantity <= med.refillThreshold) {
       store.notifications.push({
@@ -353,6 +359,8 @@ app.post('/api/logs', requireAuth, (req, res) => {
         createdAt: new Date().toISOString(),
       });
     }
+  } else if (prevStatus === 'taken' && status !== 'taken') {
+    med.quantity += 1;
   }
 
   // Notify authorized caregivers when a dose is missed

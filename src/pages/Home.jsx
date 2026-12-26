@@ -53,6 +53,7 @@ const Home = () => {
   const todayDoses = medicines.flatMap((med) => {
     const times = Array.isArray(med.times) && med.times.length > 0 ? med.times : ['08:00'];
     return times.map((time) => {
+      // logs are sorted newest-first, so find returns the latest status for this slot
       const matchLog = logs.find(
         (l) => l.medicineId === med.id && l.date === todayStr && (l.scheduledTime === time || times.length === 1)
       );
@@ -67,14 +68,15 @@ const Home = () => {
 
   const nextUpcomingDose = todayDoses.find((d) => d.status === 'pending') || null;
 
-  const daily = analytics?.daily || {
+  const takenCount = todayDoses.filter((d) => d.status === 'taken').length;
+  const missedCount = todayDoses.filter((d) => d.status === 'missed').length;
+  const skippedCount = todayDoses.filter((d) => d.status === 'skipped').length;
+  const daily = {
     totalScheduled: todayDoses.length,
-    taken: todayDoses.filter((d) => d.status === 'taken').length,
-    missed: todayDoses.filter((d) => d.status === 'missed').length,
-    skipped: todayDoses.filter((d) => d.status === 'skipped').length,
-    completionPercent: todayDoses.length
-      ? Math.round((todayDoses.filter((d) => d.status === 'taken').length / todayDoses.length) * 100)
-      : 0,
+    taken: takenCount,
+    missed: missedCount,
+    skipped: skippedCount,
+    completionPercent: todayDoses.length > 0 ? Math.round((takenCount / todayDoses.length) * 100) : 0,
   };
 
   const overall = analytics?.overall || { adherencePercent: 0, streak: 0 };
@@ -232,8 +234,10 @@ const Home = () => {
           <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
             <div className="flex items-center gap-4 sm:gap-5">
               <CircularProgress value={daily.completionPercent} size={96} strokeWidth={9}>
-                <CountUp to={daily.completionPercent} suffix="%" className="text-xl font-bold text-white leading-none" />
-                <span className="text-[10px] text-emerald-100 mt-0.5 font-medium">Today</span>
+                <div className="flex flex-col items-center justify-center leading-none">
+                  <CountUp to={daily.completionPercent} suffix="%" className="text-[20px] font-bold text-white tabular-nums" />
+                  <span className="text-[10px] text-emerald-100 mt-1 font-medium tracking-wide">Today</span>
+                </div>
               </CircularProgress>
 
               <div className="min-w-0">
