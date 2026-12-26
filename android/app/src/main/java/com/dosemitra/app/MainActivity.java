@@ -1,6 +1,7 @@
 package com.dosemitra.app;
 
 import android.Manifest;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Build;
@@ -64,6 +65,7 @@ public class MainActivity extends BridgeActivity implements TextToSpeech.OnInitL
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             webView.addJavascriptInterface(new DosynTTSBridge(), "DosynTTS");
+            webView.addJavascriptInterface(new DosynShareBridge(), "DosynShare");
             webView.setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
@@ -130,6 +132,19 @@ public class MainActivity extends BridgeActivity implements TextToSpeech.OnInitL
             if (tts != null) {
                 tts.stop();
             }
+        }
+    }
+
+    public class DosynShareBridge {
+        @JavascriptInterface
+        public void shareReport(String title, String content) {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_SEND);
+                intent.setType("text/plain");
+                intent.putExtra(Intent.EXTRA_SUBJECT, title != null ? title : "Dosyn Report");
+                intent.putExtra(Intent.EXTRA_TEXT, content != null ? content : "");
+                startActivity(Intent.createChooser(intent, "Save or Share Dosyn Report"));
+            });
         }
     }
 }

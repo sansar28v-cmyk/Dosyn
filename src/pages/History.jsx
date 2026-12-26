@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AreaChart,
   Area,
@@ -10,12 +10,14 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { Download, Check, X, SkipForward, Activity, Calendar, Flame } from 'lucide-react';
+import { Download, Check, X, SkipForward, Activity, Calendar, Flame, Copy, CheckCircle2 } from 'lucide-react';
 import { useMedicine } from '../context/MedicineContext';
 import { BlurText, CountUp, SpotlightCard, AnimatedContent } from '../components/reactbits';
 
 const History = () => {
   const { analytics, logs, medicines, user } = useMedicine();
+  const [reportText, setReportText] = useState('');
+  const [copied, setCopied] = useState(false);
 
   const daily = analytics?.daily || { completionPercent: 0, taken: 0, totalScheduled: 0, missed: 0, skipped: 0 };
   const overall = analytics?.overall || { totalTaken: 0, totalMissed: 0, totalSkipped: 0, adherencePercent: 0, streak: 0 };
@@ -24,8 +26,9 @@ const History = () => {
   const byMedicine = analytics?.byMedicine || [];
 
   const handleExportReport = () => {
+    const title = `Dosyn Medication Adherence Report (${new Date().toISOString().slice(0, 10)})`;
     const lines = [
-      `Dosyn Medication Adherence Report`,
+      title,
       `Patient: ${user?.name || 'Patient'} (${user?.email || ''})`,
       `Generated: ${new Date().toLocaleString()}`,
       ``,
@@ -38,18 +41,45 @@ const History = () => {
       `Current Streak: ${overall.streak} days`,
       ``,
       `PER-MEDICATION BREAKDOWN`,
-      ...byMedicine.map(
-        (m) => `- ${m.name} (${m.dosage}): ${m.adherence}% adherence (Taken: ${m.taken}, Missed: ${m.missed}, Skipped: ${m.skipped}, Stock: ${m.quantity})`
-      ),
+      ...(byMedicine.length > 0
+        ? byMedicine.map(
+            (m) => `- ${m.name} (${m.dosage}): ${m.adherence}% adherence (Taken: ${m.taken}, Missed: ${m.missed}, Skipped: ${m.skipped}, Stock: ${m.quantity})`
+          )
+        : ['- No medications recorded yet.']),
     ];
+    const text = lines.join('\n');
+    setReportText(text);
 
-    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Dosyn_Report_${new Date().toISOString().slice(0, 10)}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    // Native Android Share/Save sheet inside the APK (since WebView blocks blob downloads)
+    if (window.DosynShare?.shareReport) {
+      window.DosynShare.shareReport(title, text);
+      return;
+    }
+
+    // Desktop browser download
+    try {
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Dosyn_Report_${new Date().toISOString().slice(0, 10)}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      // modal preview still shown below
+    }
+  };
+
+  const handleCopyReport = async () => {
+    try {
+      await navigator.clipboard.writeText(reportText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore
+    }
   };
 
   return (
@@ -69,6 +99,28 @@ const History = () => {
           <span>Export Report</span>
         </button>
       </header>
+
+      {reportText && (
+        <div className="hc-card mb-6 bg-emerald-50/60 border-emerald-200 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-emerald-900 flex items-center gap-1.5">
+              <CheckCircle2 size={16} className="text-emerald-600" />
+              Report Generated
+            </span>
+            <div className="flex items-center gap-2">
+              <button onClick={handleCopyReport} className="hc-btn-secondary h-8 px-3 text-xs">
+                <Copy size={13} /> {copied ? 'Copied!' : 'Copy'}
+              </button>
+              <button onClick={() => setReportText('')} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+          <pre className="text-xs text-slate-700 bg-white border border-emerald-100 rounded-xl p-3 overflow-x-auto whitespace-pre-wrap font-mono">
+            {reportText}
+          </pre>
+        </div>
+      )}
 
       {/* Summary KPI Row */}
       <AnimatedContent delay={0.05} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
