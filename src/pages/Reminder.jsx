@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useMedicine } from '../context/MedicineContext';
 import { BlurText, SpotlightCard } from '../components/reactbits';
+import { scheduleTestAlarm } from '../lib/notifications';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -23,6 +24,14 @@ const Reminder = () => {
   const { medicines, logs, logDose, updateMedicine, deleteMedicine, refillMedicine } = useMedicine();
   const [view, setView] = useState('daily'); // 'daily' | 'weekly'
   const [deletingId, setDeletingId] = useState(null);
+  const [testStatus, setTestStatus] = useState('');
+
+  const handleTestAlarm = async () => {
+    setTestStatus('Alarm set! Close the app — it will alert in 5 seconds.');
+    const res = await scheduleTestAlarm();
+    if (!res.ok) setTestStatus(res.message || 'Could not set test alarm.');
+    setTimeout(() => setTestStatus(''), 6000);
+  };
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -68,7 +77,14 @@ const Reminder = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={handleTestAlarm}
+            className="hc-btn-secondary h-10 px-3 text-xs border-emerald-200 text-emerald-700 bg-emerald-50/70 hover:bg-emerald-100"
+            title="Test ringing alarm in 5 seconds"
+          >
+            <Bell size={14} /> Test Alarm
+          </button>
           <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button
               onClick={() => setView('daily')}
@@ -92,6 +108,12 @@ const Reminder = () => {
           </Link>
         </div>
       </header>
+
+      {testStatus && (
+        <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
+          {testStatus}
+        </div>
+      )}
 
       {medicines.length === 0 ? (
         <div className="hc-card text-center py-14">

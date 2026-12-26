@@ -1,5 +1,6 @@
 import React, { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import { apiFetch, getToken, setToken } from '../lib/api';
+import { requestAlarmPermission, syncMedicineAlarms } from '../lib/notifications';
 
 const MedicineContext = createContext();
 
@@ -44,6 +45,18 @@ export const MedicineProvider = ({ children }) => {
       setDataLoading(false);
     }
   }, []);
+
+  // Ask for notification/alarm permission immediately on app launch (Android 13+)
+  useEffect(() => {
+    requestAlarmPermission();
+  }, []);
+
+  // Keep native Android AlarmManager synced whenever the medication schedule changes
+  useEffect(() => {
+    if (user?.loggedIn) {
+      syncMedicineAlarms(medicines);
+    }
+  }, [medicines, user?.loggedIn]);
 
   // Hydrate existing session on load
   useEffect(() => {
