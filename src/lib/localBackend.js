@@ -164,16 +164,19 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
       createdAt: new Date().toISOString(),
     };
     db.users.push(newUser);
-    // Auto-link any pending caregiver invitations matching this email
-    if (newUser.role === 'caregiver') {
-      db.caregiverLinks.forEach((link) => {
-        if ((link.caregiverEmail || '').toLowerCase() === email) {
-          link.caregiverId = newUser.id;
-          link.caregiverName = newUser.name;
-          link.status = link.consentGranted ? 'active' : 'paused';
-        }
-      });
-    }
+    // Auto-link any pending caregiver OR patient invitations matching this email
+    db.caregiverLinks.forEach((link) => {
+      if (newUser.role === 'caregiver' && (link.caregiverEmail || '').toLowerCase() === email) {
+        link.caregiverId = newUser.id;
+        link.caregiverName = newUser.name;
+        link.status = link.consentGranted ? 'active' : 'paused';
+      }
+      if (newUser.role === 'patient' && (link.patientEmail || '').toLowerCase() === email) {
+        link.patientId = newUser.id;
+        link.patientName = newUser.name;
+        link.status = link.consentGranted ? 'active' : 'pending_consent';
+      }
+    });
     saveDB(db);
     return { token: encodeToken(newUser), user: sanitizeUser(newUser) };
   }
@@ -318,48 +321,149 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
   if (path === '/api/caregivers' && method === 'GET') {
     if (session.role === 'caregiver') {
       const links = db.caregiverLinks.filter(
-        (l) => l.caregiverId === session.id || (l.caregiverEmail || '').toLowerCase() === (session.email || '').toLowerCase()
+        (l) =>
+          l.caregiverId === session.id ||
+          (l.caregiverEmail || '').toLowerCase() === (session.email || '').toLowerCase()
       );
       const today = new Date().toISOString().slice(0, 10);
       const patients = links.map((link) => {
-        const patient = db.users.find((u) => u.id === link.patientId);
-        const patientMeds = link.consentGranted ? db.medicines.filter((m) => m.userId === link.patientId) : [];
-        const patientLogs = link.consentGranted ? db.logs.filter((l) => l.userId === link.patientId) : [];
-        const todayLatest = getLatestTodayLogs(patientLogs, today);
-        const totalToday = patientMeds.reduce((sum, m) => sum + Math.max(1, m.times?.length || 1), 0);
-        const takenToday = todayLatest.filter((l) => l.status === 'taken').length;
-        const missedRecent = patientLogs.filter((l) => l.status === 'missed').length;
+        const patient = db.users.find(
+          (u) =>
+            (link.patientId && u.id === link.patientId) ||
+            (link.patientEmail && u.email.toLowerCase() === link.patientEmail.toLowerCase())
+        );
+        // Backfill link references if patient registered after invitation
+        if (patient && !link.patientId) {
+          link.patientId = patient.id;
+          link.patientName = patient.name;
+          link.status = link.consentGranted ? 'active' : 'pending_consent';
+          saveDB(db);
+        }
+        const patientMeds = patient && link.consentGranted ? db.medicines.filter((m) => m.userId === patient.id) : [];
+        const patientLogs = patient && link.consentGranted ? db.logs.filter((l) => l.userId === patient.id) : [];
+        const todaySlots = patientMeds.flatMap((med) => {
+          const times = Array.isArray(med.times) && med.times.length > 0 ? med.times : ['08:00'];
+          return times.map((time) => {
+            const match = [...patientLogs]
+              .filter((l) => l.medicineId === med.id && l.date === today && (l.scheduledTime === time || times.length === 1))
+              .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))[0];
+            return { medId: med.id, time, status: match?.status || 'pending' };
+          });
+        });
+        const totalToday = todaySlots.length;
+        const takenToday = todaySlots.filter((s) => s.status === 'taken').length;
+        const missedToday = todaySlots.filter((s) => s.status === 'missed').length;
+        const skippedToday = todaySlots.filter((s) => s.status === 'skipped').length;
+        const allStats = makeAnalytics(patientMeds, patientLogs);
         return {
           linkId: link.id,
+          patientEmail: patient?.email || link.patientEmail || '',
           consentGranted: link.consentGranted,
           missedDoseAlerts: link.missedDoseAlerts,
           relationship: link.relationship,
+          status: patient ? (link.consentGranted ? 'active' : 'pending_consent') : 'pending_signup',
           patient: patient ? sanitizeUser(patient) : null,
           summary: {
             totalMedicines: patientMeds.length,
             totalToday,
             takenToday,
-            adherenceToday: totalToday > 0 ? Math.min(100, Math.round((takenToday / totalToday) * 100)) : 0,
-            recentMissedCount: missedRecent,
+            missedToday,
+            skippedToday,
+            adherenceToday: totalToday > 0 ? Math.round((takenToday / totalToday) * 100) : 0,
+            overallAdherence: allStats.overall.adherencePercent,
+            streak: allStats.overall.streak,
+            recentMissedCount: allStats.overall.totalMissed,
           },
           medicines: patientMeds,
-          recentLogs: patientLogs.slice(-15).reverse(),
+          todaySlots,
+          recentLogs: patientLogs.slice().sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).slice(0, 15),
         };
       });
       return { role: 'caregiver', patients };
     }
-    return { role: 'patient', caregivers: db.caregiverLinks.filter((c) => c.patientId === session.id) };
+
+    // Patient view: sync exact live caregiver profile details (name, email, phone, status)
+    const links = db.caregiverLinks.filter(
+      (c) =>
+        c.patientId === session.id ||
+        (c.patientEmail && c.patientEmail.toLowerCase() === (session.email || '').toLowerCase())
+    );
+    const caregivers = links.map((link) => {
+      const cgUser = db.users.find(
+        (u) =>
+          (link.caregiverId && u.id === link.caregiverId) ||
+          (link.caregiverEmail && u.email.toLowerCase() === link.caregiverEmail.toLowerCase())
+      );
+      if (cgUser && !link.caregiverId) {
+        link.caregiverId = cgUser.id;
+        link.caregiverName = cgUser.name;
+        saveDB(db);
+      }
+      return {
+        ...link,
+        caregiverName: cgUser?.name || link.caregiverName,
+        caregiverEmail: cgUser?.email || link.caregiverEmail,
+        caregiverPhone: cgUser?.phone || '',
+        status: cgUser ? (link.consentGranted ? 'active' : 'paused') : 'pending_signup',
+      };
+    });
+    return { role: 'patient', caregivers };
   }
   if (path === '/api/caregivers' && method === 'POST') {
+    const targetEmail = String(body.email || '').trim().toLowerCase();
+    if (!targetEmail) throw new Error('Email address is required.');
+
+    // Caregiver-initiated link: enter patient's email
+    if (session.role === 'caregiver') {
+      const existingPatient = db.users.find((u) => u.email.toLowerCase() === targetEmail && u.role === 'patient');
+      const dup = db.caregiverLinks.find(
+        (l) =>
+          ((l.caregiverId && l.caregiverId === session.id) || (l.caregiverEmail || '').toLowerCase() === (session.email || '').toLowerCase()) &&
+          ((existingPatient && l.patientId === existingPatient.id) || (l.patientEmail || '').toLowerCase() === targetEmail)
+      );
+      if (dup) throw new Error('This patient is already linked to your caregiver account.');
+      const link = {
+        id: `cg-${Date.now()}`,
+        patientId: existingPatient ? existingPatient.id : null,
+        patientEmail: targetEmail,
+        patientName: existingPatient ? existingPatient.name : (body.name || targetEmail.split('@')[0]),
+        caregiverId: session.id,
+        caregiverEmail: (session.email || '').toLowerCase(),
+        caregiverName: session.name,
+        relationship: body.relationship || 'Family Caregiver',
+        consentGranted: true,
+        missedDoseAlerts: true,
+        status: existingPatient ? 'active' : 'pending_signup',
+        createdAt: new Date().toISOString(),
+      };
+      db.caregiverLinks.push(link);
+      saveDB(db);
+      return { link };
+    }
+
+    // Patient-initiated link: authorize caregiver email with explicit consent
     if (!body.consentGranted) throw new Error('Explicit patient consent is required.');
-    const cgEmail = String(body.email || '').trim().toLowerCase();
-    const existingCg = db.users.find((u) => u.email.toLowerCase() === cgEmail);
+    const existingCg = db.users.find((u) => u.email.toLowerCase() === targetEmail);
+    const existingLink = db.caregiverLinks.find(
+      (l) => l.patientId === session.id && (l.caregiverEmail || '').toLowerCase() === targetEmail
+    );
+    if (existingLink) {
+      existingLink.consentGranted = true;
+      existingLink.missedDoseAlerts = Boolean(body.missedDoseAlerts);
+      existingLink.caregiverId = existingCg ? existingCg.id : existingLink.caregiverId;
+      existingLink.caregiverName = existingCg ? existingCg.name : (body.name || existingLink.caregiverName);
+      existingLink.status = existingCg ? 'active' : 'pending_signup';
+      saveDB(db);
+      return { caregiver: existingLink };
+    }
     const cg = {
       id: `cg-${Date.now()}`,
       patientId: session.id,
+      patientEmail: (session.email || '').toLowerCase(),
+      patientName: session.name,
       caregiverId: existingCg ? existingCg.id : null,
-      caregiverEmail: cgEmail,
-      caregiverName: body.name || existingCg?.name || cgEmail.split('@')[0],
+      caregiverEmail: targetEmail,
+      caregiverName: existingCg ? existingCg.name : (body.name || targetEmail.split('@')[0]),
       relationship: body.relationship || 'Family Caregiver',
       consentGranted: true,
       missedDoseAlerts: Boolean(body.missedDoseAlerts),

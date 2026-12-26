@@ -11,6 +11,7 @@ import {
   Phone,
   Pill,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import { useMedicine } from '../context/MedicineContext';
 import { apiFetch } from '../lib/api';
@@ -31,6 +32,34 @@ const Caregivers = () => {
   const [consentGranted, setConsentGranted] = useState(false);
   const [missedDoseAlerts, setMissedDoseAlerts] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+
+  // Caregiver link-patient-by-email form
+  const [patientEmailInput, setPatientEmailInput] = useState('');
+  const [patientRelInput, setPatientRelInput] = useState('Family Caregiver');
+
+  const handleLinkPatient = async (e) => {
+    e.preventDefault();
+    if (!patientEmailInput.trim()) return;
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      await apiFetch('/api/caregivers', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: patientEmailInput.trim(),
+          relationship: patientRelInput,
+        }),
+      });
+      setPatientEmailInput('');
+      await loadData();
+      setNotice('Patient email synced! Details appear automatically once the patient account exists.');
+    } catch (err) {
+      setError(err.message || 'Could not link patient email.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -109,15 +138,24 @@ const Caregivers = () => {
 
   return (
     <div className="hc-page">
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-          <BlurText text={user?.role === 'caregiver' ? 'Caregiver Monitoring Portal' : 'Caregivers & Consent'} />
-        </h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          {user?.role === 'caregiver'
-            ? 'View medication adherence and missed-dose alerts for patients who granted consent'
-            : 'Grant or revoke explicit consent for trusted family members to monitor your medication adherence'}
-        </p>
+      <header className="mb-6 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            <BlurText text={user?.role === 'caregiver' ? 'Caregiver Monitoring Portal' : 'Caregivers & Consent'} />
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            {user?.role === 'caregiver'
+              ? 'View live medication adherence and missed-dose alerts synced with your patient'
+              : 'Grant or revoke explicit consent for trusted family members to monitor your medication adherence'}
+          </p>
+        </div>
+        <button
+          onClick={loadData}
+          className="hc-btn-secondary h-9 px-3 text-xs shrink-0"
+          title="Refresh synced data"
+        >
+          <RefreshCw size={14} /> Sync
+        </button>
       </header>
 
       {error && (
@@ -141,6 +179,41 @@ const Caregivers = () => {
       ) : user?.role === 'caregiver' ? (
         /* CAREGIVER DASHBOARD */
         <div className="space-y-6">
+          {/* Link Patient by Email (bidirectional sync) */}
+          <form onSubmit={handleLinkPatient} className="hc-card flex flex-col sm:flex-row sm:items-end gap-3">
+            <div className="flex-1 min-w-0">
+              <label className="hc-label" htmlFor="link-patient-email">Link Patient by Email</label>
+              <input
+                id="link-patient-email"
+                type="email"
+                required
+                className="hc-input"
+                placeholder="patient@example.com"
+                value={patientEmailInput}
+                onChange={(e) => setPatientEmailInput(e.target.value)}
+              />
+            </div>
+            <div className="sm:w-44">
+              <label className="hc-label" htmlFor="link-patient-rel">Relationship</label>
+              <select
+                id="link-patient-rel"
+                className="hc-input"
+                value={patientRelInput}
+                onChange={(e) => setPatientRelInput(e.target.value)}
+              >
+                <option>Daughter</option>
+                <option>Son</option>
+                <option>Spouse</option>
+                <option>Family Caregiver</option>
+                <option>Nurse / Caretaker</option>
+              </select>
+            </div>
+            <button type="submit" disabled={submitting} className="hc-btn-primary h-11 px-4 shrink-0">
+              <UserPlus size={16} />
+              {submitting ? 'Syncing…' : 'Sync Patient'}
+            </button>
+          </form>
+
           {missedAlerts.length > 0 && (
             <div className="hc-card bg-red-50/50 border-red-200 space-y-2.5">
               <h2 className="text-sm font-bold text-red-900 flex items-center gap-2">
@@ -183,10 +256,20 @@ const Caregivers = () => {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-xl font-bold text-slate-900">{entry.patient?.name || 'Patient'}</h2>
+                      <h2 className="text-xl font-bold text-slate-900">
+                        {entry.patient?.name || entry.patientEmail || 'Patient'}
+                      </h2>
                       <span className="hc-badge-emerald">{entry.relationship}</span>
-                      {entry.patient?.age && <span className="hc-badge-slate">Age {entry.patient.age}</span>}
+                      {entry.status === 'pending_signup' ? (
+                        <span className="hc-badge-amber">Waiting for signup</span>
+                      ) : (
+                        entry.patient?.age && <span className="hc-badge-slate">Age {entry.patient.age}</span>
+                      )}
                     </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {entry.patient?.email || entry.patientEmail}
+                      {entry.patient?.phone ? ` • ${entry.patient.phone}` : ''}
+                    </p>
                     {entry.patient?.conditions?.length > 0 && (
                       <p className="text-xs text-slate-500 mt-1">
                         Conditions: {entry.patient.conditions.join(', ')}
