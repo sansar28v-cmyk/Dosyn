@@ -662,6 +662,28 @@ export function generateLocalAssistantReply(question, medicines = [], language =
       : `**General wellness guidance about ${symMatch}:**\n• Rest, stay well hydrated, and monitor whether symptoms worsen or persist.\n• Avoid adding new over-the-counter medicines alongside your current prescriptions without checking with a pharmacist for interactions.\n• Seek prompt medical care for severe pain, chest discomfort, breathing trouble, high persistent fever, or fainting.${disclaimerEn}`;
   }
 
+  // --- Common general-knowledge topics (offline quick answers) ---
+  if (/\bpython\b/.test(qLower)) {
+    return isTamil
+      ? `**Python** என்பது கற்றுக்கொள்ள எளிமையான, சக்திவாய்ந்த நிரலாக்க மொழி (programming language). இது இணையதளங்கள், செயற்கை நுண்ணறிவு (AI), தரவுப் பகுப்பாய்வு (data science), மற்றும் தானியங்கி செயல்பாடுகளுக்கு (automation) பரவலாகப் பயன்படுத்தப்படுகிறது.`
+      : `**Python** is a popular, beginner-friendly, high-level programming language known for its clear, readable syntax. It is widely used for web development, artificial intelligence (AI), machine learning, data analysis, and automation.`;
+  }
+  if (/\bjavascript\b|\bjs\b/.test(qLower)) {
+    return `**JavaScript** is the core programming language of the web. It powers interactive websites, mobile apps (like React Native/Capacitor), and backend servers with Node.js.`;
+  }
+  if (/\bjava\b/.test(qLower) && !/javascript/.test(qLower)) {
+    return `**Java** is a widely used object-oriented programming language known for its portability ("write once, run anywhere"). It is commonly used for Android apps, enterprise software, and backend systems.`;
+  }
+  if (/\bhtml\b|\bcss\b/.test(qLower)) {
+    return `**HTML** defines the structure of a webpage (headings, text, images, buttons), while **CSS** controls its visual styling (colors, fonts, layout, spacing, and responsiveness).`;
+  }
+  if (/\bwhat is ai\b|\bartificial intelligence\b/.test(qLower)) {
+    return `**Artificial Intelligence (AI)** is computer technology that performs tasks typically requiring human intelligence — such as understanding language, recognizing images, answering questions, and analyzing patterns in healthcare data.`;
+  }
+  if (/\bwho (made|created|built) you\b|\bwhat is dosyn\b/.test(qLower)) {
+    return `I'm **Dosyn AI**, the assistant inside **Dosyn** — a medication management platform designed to help patients and caregivers track reminders, review prescriptions, and stay consistent with daily medications.`;
+  }
+
   // General helpful fallback that explicitly reflects the user's question
   const medListText = medicines.length > 0
     ? medicines.map((m) => `• ${m.name} (${m.dosage}${m.frequency ? `, ${m.frequency}` : ''})`).join('\n')

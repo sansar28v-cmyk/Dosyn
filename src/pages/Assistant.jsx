@@ -95,26 +95,40 @@ const Assistant = () => {
   useEffect(() => {
     return () => {
       recognitionRef.current?.stop?.();
+      window.DosynTTS?.stop?.();
       window.speechSynthesis?.cancel?.();
     };
   }, []);
 
   const stopSpeaking = () => {
+    window.DosynTTS?.stop?.();
     window.speechSynthesis?.cancel?.();
     setSpeakingIdx(null);
   };
 
   const toggleSpeak = (text, idx) => {
-    if (!('speechSynthesis' in window)) {
-      setVoiceError('Text-to-speech is not supported in this browser.');
-      return;
-    }
     if (speakingIdx === idx) {
       stopSpeaking();
       return;
     }
     stopSpeaking();
-    const utterance = new SpeechSynthesisUtterance(stripMarkdown(text));
+    const clean = stripMarkdown(text);
+
+    // Use native Android TextToSpeech bridge inside the APK (guaranteed loud & reliable!)
+    if (window.DosynTTS?.speak) {
+      setSpeakingIdx(idx);
+      window.DosynTTS.speak(clean, language);
+      // Automatically reset button state roughly after speech duration
+      const approxMs = Math.min(30000, Math.max(2500, clean.length * 68));
+      setTimeout(() => setSpeakingIdx((curr) => (curr === idx ? null : curr)), approxMs);
+      return;
+    }
+
+    if (!('speechSynthesis' in window)) {
+      setVoiceError('Text-to-speech is not supported in this browser.');
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(clean);
     utterance.lang = language === 'ta' ? 'ta-IN' : 'en-IN';
     utterance.rate = 0.95;
     utterance.onend = () => setSpeakingIdx(null);
