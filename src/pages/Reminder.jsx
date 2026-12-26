@@ -143,7 +143,11 @@ const Reminder = () => {
                       {lowStock && <span className="hc-badge-amber">Low stock: {med.quantity} left</span>}
                     </div>
                     <p className="text-sm text-slate-600 mt-1">
-                      {med.frequency} • Duration: {med.duration || 'Ongoing'}
+                      {med.frequency}
+                      {Array.isArray(med.daysOfWeek) && med.daysOfWeek.length > 0 && med.daysOfWeek.length < 7
+                        ? ` (${med.daysOfWeek.map((d) => DAYS[d]).join(', ')})`
+                        : ''}
+                      {' '}• Duration: {med.duration || 'Ongoing'}
                       {med.category ? ` • ${med.category}` : ''}
                     </p>
                     {med.instructions && (

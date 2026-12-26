@@ -49,8 +49,14 @@ const Home = () => {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
-  // Expand today's scheduled doses per medicine + time slot
-  const todayDoses = medicines.flatMap((med) => {
+  const todayDay = new Date().getDay();
+  // Expand today's scheduled doses per medicine + time slot (respecting custom daysOfWeek)
+  const todayDoses = medicines
+    .filter((med) => {
+      const days = Array.isArray(med.daysOfWeek) && med.daysOfWeek.length > 0 ? med.daysOfWeek : [0, 1, 2, 3, 4, 5, 6];
+      return days.includes(todayDay);
+    })
+    .flatMap((med) => {
     const times = Array.isArray(med.times) && med.times.length > 0 ? med.times : ['08:00'];
     return times.map((time) => {
       // logs are sorted newest-first, so find returns the latest status for this slot

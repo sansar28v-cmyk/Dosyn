@@ -3,6 +3,16 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, Plus, Trash2, AlertCircle } from 'lucide-react';
 import { useMedicine } from '../context/MedicineContext';
 
+const DAYS_OPTIONS = [
+  { id: 1, short: 'Mon' },
+  { id: 2, short: 'Tue' },
+  { id: 3, short: 'Wed' },
+  { id: 4, short: 'Thu' },
+  { id: 5, short: 'Fri' },
+  { id: 6, short: 'Sat' },
+  { id: 0, short: 'Sun' },
+];
+
 const AddMedicine = () => {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -25,6 +35,7 @@ const AddMedicine = () => {
     reminderEnabled: true,
     isLongTerm: false,
     times: ['08:00'],
+    daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
   });
 
   useEffect(() => {
@@ -45,6 +56,7 @@ const AddMedicine = () => {
         reminderEnabled: found.reminderEnabled !== false,
         isLongTerm: Boolean(found.isLongTerm),
         times: Array.isArray(found.times) && found.times.length > 0 ? found.times : ['08:00'],
+        daysOfWeek: Array.isArray(found.daysOfWeek) && found.daysOfWeek.length > 0 ? found.daysOfWeek : [0, 1, 2, 3, 4, 5, 6],
       });
     }
   }, [id, isEditing, medicines]);
@@ -66,6 +78,16 @@ const AddMedicine = () => {
       ...prev,
       times: prev.times.length > 1 ? prev.times.filter((_, i) => i !== idx) : prev.times,
     }));
+  };
+
+  const toggleDay = (dayId) => {
+    setForm((prev) => {
+      const exists = prev.daysOfWeek.includes(dayId);
+      const next = exists
+        ? prev.daysOfWeek.filter((d) => d !== dayId)
+        : [...prev.daysOfWeek, dayId];
+      return { ...prev, daysOfWeek: next.length > 0 ? next : [dayId] };
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -163,6 +185,7 @@ const AddMedicine = () => {
               <option>Twice daily</option>
               <option>Three times daily</option>
               <option>Every 8 hours</option>
+              <option>Specific days</option>
               <option>Weekly</option>
               <option>As needed</option>
             </select>
@@ -196,6 +219,57 @@ const AddMedicine = () => {
             </select>
           </div>
         </div>
+
+        {/* Custom Days of Week Selector */}
+        {(form.frequency === 'Specific days' || form.frequency === 'Weekly' || form.daysOfWeek.length < 7) && (
+          <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="hc-label mb-0 text-emerald-900">Select Days of the Week</label>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, daysOfWeek: [1, 3, 5] }))}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                >
+                  Mon/Wed/Fri
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, daysOfWeek: [2, 4, 6] }))}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                >
+                  Tue/Thu/Sat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, daysOfWeek: [0, 1, 2, 3, 4, 5, 6] }))}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  Every day
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-7 gap-1.5">
+              {DAYS_OPTIONS.map((d) => {
+                const active = form.daysOfWeek.includes(d.id);
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => toggleDay(d.id)}
+                    className={`h-10 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                      active
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300'
+                    }`}
+                  >
+                    {d.short}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Reminder Time Slots */}
         <div>

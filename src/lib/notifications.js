@@ -91,33 +91,59 @@ export async function syncMedicineAlarms(medicines = []) {
     for (const med of medicines) {
       if (med.reminderEnabled === false) continue;
       const times = Array.isArray(med.times) && med.times.length > 0 ? med.times : [];
+      const days = Array.isArray(med.daysOfWeek) && med.daysOfWeek.length > 0
+        ? med.daysOfWeek
+        : [0, 1, 2, 3, 4, 5, 6];
+      const isEveryDay = days.length >= 7;
+
       for (const timeStr of times) {
         const parts = String(timeStr).split(':');
         const hour = parseInt(parts[0], 10);
         const minute = parseInt(parts[1], 10);
         if (!Number.isFinite(hour) || !Number.isFinite(minute)) continue;
 
-        toSchedule.push({
-          id: stableId(`${med.id}:${timeStr}`),
-          title: `ALARM: Take ${med.name} (${med.dosage})`,
-          body: med.instructions
-            ? `${med.instructions} • Scheduled for ${timeStr}`
-            : `It is ${timeStr}. Please take your scheduled medication now.`,
-          channelId: CHANNEL_ID,
-          actionTypeId: ACTION_TYPE_ID,
-          sound: 'dosyn_alarm.wav',
-          ongoing: true,
-          autoCancel: false,
-          schedule: {
-            on: { hour, minute },
-            repeats: true,
-            allowWhileIdle: true,
-          },
-          extra: {
-            medicineId: med.id,
-            time: timeStr,
-          },
-        });
+        if (isEveryDay) {
+          toSchedule.push({
+            id: stableId(`${med.id}:${timeStr}:all`),
+            title: `ALARM: Take ${med.name} (${med.dosage})`,
+            body: med.instructions
+              ? `${med.instructions} • Scheduled for ${timeStr}`
+              : `It is ${timeStr}. Please take your scheduled medication now.`,
+            channelId: CHANNEL_ID,
+            actionTypeId: ACTION_TYPE_ID,
+            sound: 'dosyn_alarm.wav',
+            ongoing: true,
+            autoCancel: false,
+            schedule: {
+              on: { hour, minute },
+              repeats: true,
+              allowWhileIdle: true,
+            },
+            extra: { medicineId: med.id, time: timeStr },
+          });
+        } else {
+          // Capacitor weekday: 1 = Sunday, 2 = Monday, ..., 7 = Saturday
+          for (const dayIdx of days) {
+            toSchedule.push({
+              id: stableId(`${med.id}:${timeStr}:d${dayIdx}`),
+              title: `ALARM: Take ${med.name} (${med.dosage})`,
+              body: med.instructions
+                ? `${med.instructions} • Scheduled for ${timeStr}`
+                : `It is ${timeStr}. Please take your scheduled medication now.`,
+              channelId: CHANNEL_ID,
+              actionTypeId: ACTION_TYPE_ID,
+              sound: 'dosyn_alarm.wav',
+              ongoing: true,
+              autoCancel: false,
+              schedule: {
+                on: { weekday: dayIdx + 1, hour, minute },
+                repeats: true,
+                allowWhileIdle: true,
+              },
+              extra: { medicineId: med.id, time: timeStr, day: dayIdx },
+            });
+          }
+        }
       }
     }
 
