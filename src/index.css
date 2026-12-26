@@ -1,0 +1,121 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+:root {
+  --bg-page: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F5F9;
+  --border-subtle: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --primary: #059669;
+  --primary-hover: #047857;
+  --primary-soft: #ECFDF5;
+  --primary-border: #A7F3D0;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+html {
+  font-family: var(--font-display);
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  scroll-behavior: smooth;
+  overflow-x: hidden;
+}
+
+html.large-text-mode {
+  font-size: 18px;
+}
+
+@keyframes dm-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  55%, 100% {
+    transform: translateX(200%);
+  }
+}
+
+body {
+  background:
+    radial-gradient(ellipse 90% 420px at 50% 0%, rgba(16, 185, 129, 0.10), transparent 72%),
+    #F6FAF8;
+  color: var(--text-primary);
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Clean scrollbars */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Healthcare SaaS Utility Classes */
+@layer components {
+  .hc-page {
+    @apply w-full max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 lg:pb-10 overflow-x-hidden;
+  }
+
+  .hc-card {
+    @apply bg-white border border-slate-200 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-4 sm:p-6 min-w-0;
+  }
+
+  .hc-card-muted {
+    @apply bg-slate-50 border border-slate-200 rounded-2xl p-5;
+  }
+
+  .hc-input {
+    @apply w-full h-11 bg-white border border-slate-300 rounded-xl px-3.5 text-[15px] text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 transition-colors;
+  }
+
+  .hc-textarea {
+    @apply w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-[15px] text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 transition-colors;
+  }
+
+  .hc-label {
+    @apply block text-sm font-medium text-slate-700 mb-1.5;
+  }
+
+  .hc-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 h-11 px-5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-600/30 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+  }
+
+  .hc-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 h-11 px-5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-medium rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-slate-300 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer;
+  }
+
+  .hc-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 bg-white hover:bg-red-50 text-red-600 border border-red-200 text-sm font-medium rounded-xl transition-colors cursor-pointer;
+  }
+
+  .hc-badge-emerald {
+    @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200;
+  }
+
+  .hc-badge-amber {
+    @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200;
+  }
+
+  .hc-badge-red {
+    @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-200;
+  }
+
+  .hc-badge-slate {
+    @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200;
+  }
+}
