@@ -1,3 +1,8 @@
+import {
+  generateLocalAssistantReply,
+  analyzePrescriptionMedicines,
+} from './medicalKnowledge';
+
 // Lightweight on-device fallback backend for standalone Android APK / offline usage.
 // Runs automatically only when the remote API server is unreachable, preventing "Failed to fetch" errors.
 
@@ -282,17 +287,34 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
     saveDB(db);
     return { caregiver: cg };
   }
+  if (path === '/api/prescriptions/analyze-draft' && method === 'POST') {
+    const existingMeds = db.medicines.filter((m) => m.userId === session.id);
+    const analysis = analyzePrescriptionMedicines(body.medicines || [], existingMeds);
+    return { analysis };
+  }
+  const rxAnalyzeMatch = path.match(/^\/api\/prescriptions\/([^/]+)\/analyze$/);
+  if (rxAnalyzeMatch && method === 'POST') {
+    const rxId = rxAnalyzeMatch[1];
+    const rx = db.prescriptions.find((p) => p.id === rxId && p.userId === session.id);
+    if (!rx) throw new Error('Prescription not found.');
+    const existingMeds = db.medicines.filter((m) => m.userId === session.id);
+    rx.analysis = analyzePrescriptionMedicines(rx.medicines || [], existingMeds);
+    saveDB(db);
+    return { analysis: rx.analysis, prescription: rx };
+  }
   if (path === '/api/chat' && method === 'POST') {
     const lang = body.language || 'en';
+    const userMeds = db.medicines.filter((m) => m.userId === session.id);
+    const userText = typeof body.message === 'string' ? body.message : body.message?.content || '';
+    const content = generateLocalAssistantReply(userText, userMeds, lang);
     return {
-      content:
-        lang === 'ta'
-          ? 'நீங்கள் தற்போது ஆஃப்லைன் பயன்முறையில் உள்ளீர்கள். நேரடி AI பதில்களுக்கு இணையம் மற்றும் சர்வர் இணைப்பு தேவை. மருந்து அளவு அல்லது ஆலோசனைக்கு உங்கள் மருத்துவர் அல்லது மருந்தாளரை அணுகவும்.'
-          : 'You are currently in offline device mode because the remote AI server is not reachable yet. Once connected to your live server, Dosyn AI will answer in full detail. For personal medication advice, please consult your doctor or pharmacist.',
+      content,
+      source: 'curated-knowledge',
+      language: lang,
       disclaimer:
         lang === 'ta'
           ? 'AI கல்வித் தகவல் மட்டுமே — மருத்துவ ஆலோசனை அல்ல.'
-          : 'Educational information only — not personalized medical advice.',
+          : 'AI-generated educational information — not personalized medical advice.',
     };
   }
 
