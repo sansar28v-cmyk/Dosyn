@@ -164,6 +164,16 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
       createdAt: new Date().toISOString(),
     };
     db.users.push(newUser);
+    // Auto-link any pending caregiver invitations matching this email
+    if (newUser.role === 'caregiver') {
+      db.caregiverLinks.forEach((link) => {
+        if ((link.caregiverEmail || '').toLowerCase() === email) {
+          link.caregiverId = newUser.id;
+          link.caregiverName = newUser.name;
+          link.status = link.consentGranted ? 'active' : 'paused';
+        }
+      });
+    }
     saveDB(db);
     return { token: encodeToken(newUser), user: sanitizeUser(newUser) };
   }
@@ -271,6 +281,23 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
       if (body.status === 'taken' && prevStatus !== 'taken' && med.quantity > 0) med.quantity = Math.max(0, med.quantity - 1);
       else if (prevStatus === 'taken' && body.status !== 'taken') med.quantity += 1;
     }
+    if (med && body.status === 'missed') {
+      const patient = db.users.find((u) => u.id === session.id);
+      db.caregiverLinks
+        .filter((l) => l.patientId === session.id && l.consentGranted && l.missedDoseAlerts && l.caregiverId)
+        .forEach((link) => {
+          db.notifications.push({
+            id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            userId: link.caregiverId,
+            type: 'missed_dose',
+            title: `Missed dose alert: ${patient?.name || 'Patient'}`,
+            message: `${med.name} (${med.dosage})${slotTime ? ` at ${slotTime}` : ''} was marked missed.`,
+            patientId: session.id,
+            read: false,
+            createdAt: new Date().toISOString(),
+          });
+        });
+    }
     saveDB(db);
     return { log, medicine: med };
   }
@@ -289,25 +316,82 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
     return { prescriptions: db.prescriptions.filter((p) => p.userId === session.id) };
   }
   if (path === '/api/caregivers' && method === 'GET') {
-    if (session.role === 'caregiver') return { role: 'caregiver', patients: [] };
+    if (session.role === 'caregiver') {
+      const links = db.caregiverLinks.filter(
+        (l) => l.caregiverId === session.id || (l.caregiverEmail || '').toLowerCase() === (session.email || '').toLowerCase()
+      );
+      const today = new Date().toISOString().slice(0, 10);
+      const patients = links.map((link) => {
+        const patient = db.users.find((u) => u.id === link.patientId);
+        const patientMeds = link.consentGranted ? db.medicines.filter((m) => m.userId === link.patientId) : [];
+        const patientLogs = link.consentGranted ? db.logs.filter((l) => l.userId === link.patientId) : [];
+        const todayLatest = getLatestTodayLogs(patientLogs, today);
+        const totalToday = patientMeds.reduce((sum, m) => sum + Math.max(1, m.times?.length || 1), 0);
+        const takenToday = todayLatest.filter((l) => l.status === 'taken').length;
+        const missedRecent = patientLogs.filter((l) => l.status === 'missed').length;
+        return {
+          linkId: link.id,
+          consentGranted: link.consentGranted,
+          missedDoseAlerts: link.missedDoseAlerts,
+          relationship: link.relationship,
+          patient: patient ? sanitizeUser(patient) : null,
+          summary: {
+            totalMedicines: patientMeds.length,
+            totalToday,
+            takenToday,
+            adherenceToday: totalToday > 0 ? Math.min(100, Math.round((takenToday / totalToday) * 100)) : 0,
+            recentMissedCount: missedRecent,
+          },
+          medicines: patientMeds,
+          recentLogs: patientLogs.slice(-15).reverse(),
+        };
+      });
+      return { role: 'caregiver', patients };
+    }
     return { role: 'patient', caregivers: db.caregiverLinks.filter((c) => c.patientId === session.id) };
   }
   if (path === '/api/caregivers' && method === 'POST') {
     if (!body.consentGranted) throw new Error('Explicit patient consent is required.');
+    const cgEmail = String(body.email || '').trim().toLowerCase();
+    const existingCg = db.users.find((u) => u.email.toLowerCase() === cgEmail);
     const cg = {
       id: `cg-${Date.now()}`,
       patientId: session.id,
-      caregiverEmail: String(body.email || '').trim().toLowerCase(),
-      caregiverName: body.name || String(body.email || '').split('@')[0],
+      caregiverId: existingCg ? existingCg.id : null,
+      caregiverEmail: cgEmail,
+      caregiverName: body.name || existingCg?.name || cgEmail.split('@')[0],
       relationship: body.relationship || 'Family Caregiver',
       consentGranted: true,
       missedDoseAlerts: Boolean(body.missedDoseAlerts),
-      status: 'active',
+      status: existingCg ? 'active' : 'pending_signup',
       createdAt: new Date().toISOString(),
     };
     db.caregiverLinks.push(cg);
     saveDB(db);
     return { caregiver: cg };
+  }
+  const cgMatch = path.match(/^\/api\/caregivers\/([^/]+)$/);
+  if (cgMatch) {
+    const cgId = cgMatch[1];
+    const idx = db.caregiverLinks.findIndex((c) => c.id === cgId && c.patientId === session.id);
+    if (idx === -1) throw new Error('Caregiver link not found.');
+    if (method === 'PUT') {
+      if (body.consentGranted !== undefined) db.caregiverLinks[idx].consentGranted = Boolean(body.consentGranted);
+      if (body.missedDoseAlerts !== undefined) db.caregiverLinks[idx].missedDoseAlerts = Boolean(body.missedDoseAlerts);
+      saveDB(db);
+      return { caregiver: db.caregiverLinks[idx] };
+    }
+    if (method === 'DELETE') {
+      db.caregiverLinks.splice(idx, 1);
+      saveDB(db);
+      return { revoked: true };
+    }
+  }
+  const notifReadMatch = path.match(/^\/api\/notifications\/([^/]+)\/read$/);
+  if (notifReadMatch && method === 'POST') {
+    const n = db.notifications.find((item) => item.id === notifReadMatch[1] && item.userId === session.id);
+    if (n) { n.read = true; saveDB(db); }
+    return { notification: n };
   }
   if (path === '/api/prescriptions/analyze-draft' && method === 'POST') {
     const existingMeds = db.medicines.filter((m) => m.userId === session.id);
