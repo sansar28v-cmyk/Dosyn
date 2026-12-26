@@ -1,7 +1,9 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
-const CHANNEL_ID = 'dosyn-med-alarms';
+// New channel ID ensures Android registers our loud custom alarm sound even after an app update
+const CHANNEL_ID = 'dosyn-alarm-ring-v2';
+const ACTION_TYPE_ID = 'DOSYN_ALARM_ACTIONS';
 const ALARM_ID_BASE = 10000;
 
 let channelReady = false;
@@ -23,17 +25,31 @@ export async function ensureNotificationChannel() {
   try {
     await LocalNotifications.createChannel({
       id: CHANNEL_ID,
-      name: 'Dosyn Medication Alarms',
-      description: 'Exact daily medication reminders with sound and vibration',
+      name: 'Dosyn Urgent Medication Alarms',
+      description: 'Loud ringing alarm alerts with vibration for scheduled doses',
       importance: 5, // IMPORTANCE_HIGH (heads-up popup + sound)
-      visibility: 1, // VISIBILITY_PUBLIC (visible on lock screen)
+      visibility: 1, // VISIBILITY_PUBLIC (lock screen)
+      sound: 'dosyn_alarm.wav',
       vibration: true,
       lights: true,
       lightColor: '#059669',
     });
+
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: ACTION_TYPE_ID,
+          actions: [
+            { id: 'taken', title: 'Mark Taken' },
+            { id: 'snooze', title: 'Snooze 10m' },
+          ],
+        },
+      ],
+    });
+
     channelReady = true;
   } catch (err) {
-    console.warn('Could not create notification channel:', err);
+    console.warn('Could not configure alarm channel:', err);
   }
 }
 
@@ -58,18 +74,12 @@ export async function requestAlarmPermission() {
   }
 }
 
-/**
- * Cancels previously scheduled Dosyn alarms and registers exact daily repeating
- * native Android notifications for every enabled medicine time slot.
- * These fire via AlarmManager even when the app is closed from recents.
- */
 export async function syncMedicineAlarms(medicines = []) {
   if (!isNative()) return;
   try {
     const granted = await requestAlarmPermission();
     if (!granted) return;
 
-    // Clear existing scheduled alarms so edits/deletes stay in sync
     const pending = await LocalNotifications.getPending();
     if (pending?.notifications?.length > 0) {
       await LocalNotifications.cancel({
@@ -89,11 +99,15 @@ export async function syncMedicineAlarms(medicines = []) {
 
         toSchedule.push({
           id: stableId(`${med.id}:${timeStr}`),
-          title: `Time to take ${med.name} (${med.dosage})`,
+          title: `ALARM: Take ${med.name} (${med.dosage})`,
           body: med.instructions
             ? `${med.instructions} • Scheduled for ${timeStr}`
-            : `Scheduled medication reminder for ${timeStr}`,
+            : `It is ${timeStr}. Please take your scheduled medication now.`,
           channelId: CHANNEL_ID,
+          actionTypeId: ACTION_TYPE_ID,
+          sound: 'dosyn_alarm.wav',
+          ongoing: true,
+          autoCancel: false,
           schedule: {
             on: { hour, minute },
             repeats: true,
@@ -115,14 +129,11 @@ export async function syncMedicineAlarms(medicines = []) {
   }
 }
 
-/**
- * Fires a test alarm notification 5 seconds from now so the user can verify sound & popup immediately.
- */
 export async function scheduleTestAlarm() {
   if (!isNative()) {
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       setTimeout(() => {
-        new Notification('Dosyn Test Alarm', { body: 'Your medication reminders are working!' });
+        new Notification('ALARM: Dosyn Test', { body: 'Your medication alarm is working!' });
       }, 5000);
       return { ok: true, mode: 'web' };
     }
@@ -131,16 +142,20 @@ export async function scheduleTestAlarm() {
   try {
     const granted = await requestAlarmPermission();
     if (!granted) {
-      return { ok: false, message: 'Notification permission denied. Please enable it in Android Settings → Apps → Dosyn → Notifications.' };
+      return { ok: false, message: 'Alarm permission denied. Enable it in Settings → Apps → Dosyn → Notifications.' };
     }
     await ensureNotificationChannel();
     await LocalNotifications.schedule({
       notifications: [
         {
           id: 99999,
-          title: 'Dosyn Test Alarm',
-          body: 'Sound & lock-screen medication reminders are active!',
+          title: 'ALARM: Dosyn Medication Reminder',
+          body: 'Loud alarm sound, vibration & lock-screen alert are active!',
           channelId: CHANNEL_ID,
+          actionTypeId: ACTION_TYPE_ID,
+          sound: 'dosyn_alarm.wav',
+          ongoing: true,
+          autoCancel: false,
           schedule: {
             at: new Date(Date.now() + 5000),
             allowWhileIdle: true,

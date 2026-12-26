@@ -100,8 +100,8 @@ const Home = () => {
 
   return (
     <div className="hc-page">
-      {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+      {/* Desktop Header (mobile uses compact Spotify-style sticky MobileHeader) */}
+      <header className="hidden lg:flex items-center justify-between gap-4 mb-5">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">{greeting}</span>

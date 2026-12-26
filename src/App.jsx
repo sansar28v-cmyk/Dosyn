@@ -3,6 +3,7 @@ import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { MedicineProvider, useMedicine } from './context/MedicineContext';
 import Navigation from './components/Navigation';
+import MobileHeader from './components/MobileHeader';
 
 import Home from './pages/Home';
 import AddMedicine from './pages/AddMedicine';
@@ -64,24 +65,27 @@ const AppContent = () => {
   return (
     <div className="min-h-screen flex bg-[#F6FAF8] text-slate-900">
       <Navigation />
-      <main className="flex-1 w-full min-w-0 overflow-x-hidden">
-        <AnimatePresence mode="wait">
-          <Routes location={location} key={location.pathname}>
-            <Route path="/" element={<RequireAuth><PageTransition><Home /></PageTransition></RequireAuth>} />
-            <Route path="/reminders" element={<RequireAuth><PageTransition><Reminder /></PageTransition></RequireAuth>} />
-            <Route path="/reminder" element={<Navigate to="/reminders" replace />} />
-            <Route path="/add" element={<RequireAuth><PageTransition><AddMedicine /></PageTransition></RequireAuth>} />
-            <Route path="/edit/:id" element={<RequireAuth><PageTransition><AddMedicine /></PageTransition></RequireAuth>} />
-            <Route path="/prescriptions" element={<RequireAuth><PageTransition><Prescriptions /></PageTransition></RequireAuth>} />
-            <Route path="/assistant" element={<RequireAuth><PageTransition><Assistant /></PageTransition></RequireAuth>} />
-            <Route path="/caregivers" element={<RequireAuth><PageTransition><Caregivers /></PageTransition></RequireAuth>} />
-            <Route path="/analytics" element={<RequireAuth><PageTransition><History /></PageTransition></RequireAuth>} />
-            <Route path="/history" element={<Navigate to="/analytics" replace />} />
-            <Route path="/profile" element={<RequireAuth><PageTransition><Profile /></PageTransition></RequireAuth>} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AnimatePresence>
-      </main>
+      <div className="flex-1 w-full min-w-0 flex flex-col">
+        <MobileHeader />
+        <main className="flex-1 w-full min-w-0 overflow-x-hidden">
+          <AnimatePresence mode="wait">
+            <Routes location={location} key={location.pathname}>
+              <Route path="/" element={<RequireAuth><PageTransition><Home /></PageTransition></RequireAuth>} />
+              <Route path="/reminders" element={<RequireAuth><PageTransition><Reminder /></PageTransition></RequireAuth>} />
+              <Route path="/reminder" element={<Navigate to="/reminders" replace />} />
+              <Route path="/add" element={<RequireAuth><PageTransition><AddMedicine /></PageTransition></RequireAuth>} />
+              <Route path="/edit/:id" element={<RequireAuth><PageTransition><AddMedicine /></PageTransition></RequireAuth>} />
+              <Route path="/prescriptions" element={<RequireAuth><PageTransition><Prescriptions /></PageTransition></RequireAuth>} />
+              <Route path="/assistant" element={<RequireAuth><PageTransition><Assistant /></PageTransition></RequireAuth>} />
+              <Route path="/caregivers" element={<RequireAuth><PageTransition><Caregivers /></PageTransition></RequireAuth>} />
+              <Route path="/analytics" element={<RequireAuth><PageTransition><History /></PageTransition></RequireAuth>} />
+              <Route path="/history" element={<Navigate to="/analytics" replace />} />
+              <Route path="/profile" element={<RequireAuth><PageTransition><Profile /></PageTransition></RequireAuth>} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </AnimatePresence>
+        </main>
+      </div>
     </div>
   );
 };
