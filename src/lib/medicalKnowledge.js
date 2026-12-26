@@ -578,14 +578,98 @@ export function generateLocalAssistantReply(question, medicines = [], language =
     return parts.join('\n');
   }
 
-  // General answer listing user's medicines if no specific med matched
+  // --- General conversational & healthcare Q&A (offline smart responder) ---
+  const isGreeting = /^(hi|hello|hey|vanakkam|வணக்கம்|good\s*(morning|afternoon|evening)|help)\b/i.test(qLower.trim());
+  const isThanks = /^(thanks|thank\s*you|nandri|நன்றி|ok|okay|got\s*it)/i.test(qLower.trim());
+  const askingMissed = /miss(ed)?\s*(a\s*)?dose|forgot|forget|skip|தவற|மறந்த/.test(qLower);
+  const askingFood = /empty\s*stomach|with\s*food|after\s*(food|meal)|before\s*(food|meal)|eat|breakfast|வெறும்\s*வயிற்ற|உணவு/.test(qLower);
+  const askingSchedule = /my\s*(med|medicine|pill|schedule|dose|list)|what\s*(do\s*i|am\s*i)\s*tak|next\s*dose|how\s*many|என்\s*மருந்து|அட்டவணை/.test(qLower);
+  const askingAlcohol = /alcohol|drink|beer|wine|coffee|tea|மது|காபி|தேநீர்/.test(qLower);
+  const askingExpire = /expir|old\s*pill|throw|dispose|காலாவதி/.test(qLower);
+  const askingTravel = /travel|flight|trip|pack|பயணம்/.test(qLower);
+  const askingCrush = /crush|split|cut|break|half|chew|உடை|நசுக்க/.test(qLower);
+  const askingSymptom = /(headache|migraine|fever|cold|cough|acidity|gas|heartburn|stomach\s*pain|nausea|vomit|dizzy|dizziness|tired|fatigue|pain|sleep|insomnia|bp|blood\s*pressure|sugar|diabetes|தலைவலி|காய்ச்சல்|சளி|இருமல்|நெஞ்செரிச்சல்|வயிற்று|மயக்கம்|சர்க்கரை|இரத்த\s*அழுத்தம்)/.test(qLower);
+
+  const disclaimerTa = `\n\n*குறிப்பு: இது பொதுக் கல்வித் தகவல் மட்டுமே. மருத்துவ பரிந்துரை அல்லது அளவு மாற்றங்களுக்கு உங்கள் மருத்துவர் அல்லது மருந்தாளரை அணுகவும்.*`;
+  const disclaimerEn = `\n\n*Note: General educational information only — not personalized medical advice. Always confirm with your doctor or pharmacist.*`;
+
+  if (isGreeting) {
+    return isTamil
+      ? `வணக்கம்! நான் **Dosyn AI** உதவியாளர். நீங்கள் என்னிடம்:\n• குறிப்பிட்ட மருந்தின் பயன், பக்க விளைவுகள், சேமிப்பு பற்றி\n• உங்கள் தற்போதைய மருந்து அட்டவணை பற்றி\n• மருந்து தவறினால் என்ன செய்வது, உணவுடன் எடுப்பது எப்படி\n• பொதுவான உடல்நலப் பராமரிப்பு பற்றி கேட்கலாம்.${disclaimerTa}`
+      : `Hello! I'm **Dosyn AI**. You can ask me about:\n• Any common medicine (purpose, side effects, precautions, storage)\n• Your current medication schedule\n• What to do if you miss a dose, taking meds with food, or travel tips\n• General wellness questions in English or Tamil${disclaimerEn}`;
+  }
+
+  if (isThanks) {
+    return isTamil
+      ? `மகிழ்ச்சி! வேறு ஏதேனும் மருந்து அல்லது அட்டவணை பற்றி உதவி தேவைப்பட்டால் எப்போது வேண்டுமானாலும் கேளுங்கள். நலமாக இருங்கள்!`
+      : `You're welcome! Ask anytime if you have another question about your medications or schedule. Take care!`;
+  }
+
+  if (askingSchedule) {
+    if (medicines.length === 0) {
+      return isTamil
+        ? `உங்கள் அட்டவணையில் தற்போது எந்த மருந்தும் சேர்க்கப்படவில்லை. **Add Medicine** பக்கத்தில் உங்கள் மருந்துகளைச் சேர்த்தால், நேரத்தையும் வழிமுறைகளையும் இங்கிருந்து பார்க்கலாம்.${disclaimerTa}`
+        : `You don't have any medications in your active schedule yet. Add one from **Add Medicine** and I can summarize your timings and instructions anytime.${disclaimerEn}`;
+    }
+    const list = medicines
+      .map((m) => `• **${m.name}** (${m.dosage}) — ${m.frequency}${(m.times || []).length ? ` at ${m.times.join(', ')}` : ''}${m.instructions ? ` (${m.instructions})` : ''}`)
+      .join('\n');
+    return isTamil
+      ? `**உங்கள் தற்போதைய மருந்து அட்டவணை (${medicines.length}):**\n${list}${disclaimerTa}`
+      : `**Your active medication schedule (${medicines.length}):**\n${list}${disclaimerEn}`;
+  }
+
+  if (askingMissed) {
+    return isTamil
+      ? `**மருந்து எடுக்க மறந்தால் (பொது வழிகாட்டி):**\n• நினைவுக்கு வந்தவுடன் எடுத்துக்கொள்ளவும்.\n• ஆனால் அடுத்த வேளை நேரம் நெருங்கிவிட்டால், தவறிய வேளையை விட்டுவிட்டு வழக்கமான நேரத்தில் அடுத்த வேளையை எடுக்கவும்.\n• **ஒருபோதும் இரண்டு வேளைகளை ஒரே நேரத்தில் (double dose) எடுக்க வேண்டாம்.**\n• சர்க்கரை நோய், இரத்த அழுத்தம் அல்லது இரத்த மெலிவு மருந்துகளில் சந்தேகம் இருந்தால் உங்கள் மருத்துவர்/மருந்தாளரை அணுகவும்.${disclaimerTa}`
+      : `**If you miss a dose (general guidance):**\n• Take it as soon as you remember.\n• If it is almost time for your next scheduled dose, skip the missed one and continue your regular schedule.\n• **Never take a double dose** to make up for a missed pill unless your doctor specifically instructed you.\n• For blood thinners, insulin, or chronic heart/BP medicines, confirm with your doctor or pharmacist.${disclaimerEn}`;
+  }
+
+  if (askingFood) {
+    return isTamil
+      ? `**உணவுடன் மருந்து எடுப்பது (பொது வழிகாட்டி):**\n• **உணவுக்குப் பின்:** வயிற்று எரிச்சல் ஏற்படுத்தும் மருந்துகள் (உதா: Metformin, Aspirin, Ibuprofen).\n• **வெறும் வயிற்றில்:** உறிஞ்சுதல் சிறப்பாக இருக்க (உதா: Levothyroxine, Omeprazole/Pantoprazole).\n• எப்போதும் உங்கள் மருத்துவர் அல்லது மருந்துச் சீட்டில் குறிப்பிட்ட அறிவுரையைப் பின்பற்றவும்.${disclaimerTa}`
+      : `**Taking medicines with food (general guidance):**\n• **After meals:** Helps protect the stomach for medicines like Metformin, Aspirin, or Ibuprofen.\n• **Before meals / empty stomach:** Often advised for better absorption (e.g., Levothyroxine, Omeprazole, Pantoprazole).\n• Always follow the exact meal instruction printed on your prescription label.${disclaimerEn}`;
+  }
+
+  if (askingAlcohol) {
+    return isTamil
+      ? `மதுபானம் பல மருந்துகளுடன் (குறிப்பாக வலி நிவாரணிகள், இரத்த அழுத்த மற்றும் சர்க்கரை நோய் மருந்துகள்) தலைசுற்றல், வயிற்று எரிச்சல் அல்லது கல்லீரல் பாதிப்பை ஏற்படுத்தலாம். அதிக காஃபின் தூக்கத்தை பாதிக்கலாம். தனிப்பட்ட பாதுகாப்பிற்கு உங்கள் மருத்துவரிடம் ஆலோசிக்கவும்.${disclaimerTa}`
+      : `Alcohol can interact with many medicines (pain relievers, blood pressure drugs, diabetes meds, antibiotics) by increasing drowsiness, stomach irritation, or liver strain. Check your prescription label or ask your pharmacist before combining alcohol or high caffeine with any medication.${disclaimerEn}`;
+  }
+
+  if (askingExpire) {
+    return isTamil
+      ? `**காலாவதியான மருந்துகள்:**\n• காலாவதி தேதி கடந்த மருந்துகளை ஒருபோதும் பயன்படுத்த வேண்டாம் — அவற்றின் வீரியம் குறைந்திருக்கலாம் அல்லது பாதுகாப்பற்றதாக இருக்கலாம்.\n• ஈரப்பதம், நிற மாற்றம் அல்லது துர்நாற்றம் இருந்தால் மருந்தாளரிடம் சரிபார்க்கவும்.${disclaimerTa}`
+      : `**Expired or changed medicines:**\n• Do not take medications past their expiration date — they may lose effectiveness or become unsafe.\n• Discard tablets that look discolored, crumbling, or smell unusual (ask a local pharmacy for safe disposal options).${disclaimerEn}`;
+  }
+
+  if (askingTravel) {
+    return isTamil
+      ? `**பயணத்திற்கான மருந்து குறிப்புகள்:**\n• மருந்துகளை அவற்றின் சொந்த பெயரிட்ட அட்டைகளுடன் கைப்பையில் (hand baggage) வைக்கவும்.\n• பயண நாட்களை விட சில நாட்கள் கூடுதலாக எடுத்துச் செல்லவும்.\n• மருந்துச் சீட்டின் நகலை தொலைபேசியில் சேமித்து வைக்கவும்.${disclaimerTa}`
+      : `**Traveling with medications:**\n• Keep medicines in your carry-on/hand bag in their original labeled packaging.\n• Pack a few extra days' supply plus a digital copy of your prescription in case of delays.\n• For insulin or temperature-sensitive meds, use an insulated cooling pouch.${disclaimerEn}`;
+  }
+
+  if (askingCrush) {
+    return isTamil
+      ? `சில மாத்திரைகள் (extended-release அல்லது enteric-coated) நசுக்கவோ உடைக்கவோ கூடாது. விழுங்கச் சிரமமாக இருந்தால் உங்கள் மருந்தாளர் அல்லது மருத்துவரிடம் மாற்று வடிவம் உள்ளதா என்று கேளுங்கள்.${disclaimerTa}`
+      : `Never crush or split **extended-release (ER/SR/XR)** or **enteric-coated** tablets unless your pharmacist confirms it is safe — doing so can release the dose too quickly or irritate your stomach. Ask your pharmacist for an alternative liquid or easy-swallow option if needed.${disclaimerEn}`;
+  }
+
+  if (askingSymptom) {
+    const symMatch = qLower.match(askingSymptom)?.[0] || 'your symptom';
+    return isTamil
+      ? `**${symMatch}** பற்றிய பொதுவான வழிகாட்டி:\n• போதிய தண்ணீர் குடித்து, ஓய்வு எடுத்துக்கொள்ளவும்.\n• மருத்துவரின் ஆலோசனை இன்றி ஏற்கனவே எடுக்கும் மருந்துகளுடன் புதிய வலி நிவாரணி அல்லது மருந்தைச் சேர்க்க வேண்டாம்.\n• காய்ச்சல் தொடர்ந்து இருந்தாலோ, கடுமையான வலி, மூச்சுத்திணறல் அல்லது மயக்கம் இருந்தாலோ உடனடியாக மருத்துவரை அணுகவும்.${disclaimerTa}`
+      : `**General wellness guidance about ${symMatch}:**\n• Rest, stay well hydrated, and monitor whether symptoms worsen or persist.\n• Avoid adding new over-the-counter medicines alongside your current prescriptions without checking with a pharmacist for interactions.\n• Seek prompt medical care for severe pain, chest discomfort, breathing trouble, high persistent fever, or fainting.${disclaimerEn}`;
+  }
+
+  // General helpful fallback that explicitly reflects the user's question
   const medListText = medicines.length > 0
     ? medicines.map((m) => `• ${m.name} (${m.dosage}${m.frequency ? `, ${m.frequency}` : ''})`).join('\n')
     : (isTamil ? 'தற்போது மருந்துகள் எதுவும் பட்டியலில் இல்லை.' : 'No medications are currently in your active schedule.');
 
   if (isTamil) {
-    return `வணக்கம்! நான் **Dosyn AI** உதவியாளர். ஒரு குறிப்பிட்ட மருந்தின் பெயரைக் குறிப்பிட்டு அதன் பயன்பாடு, பொதுவான பக்க விளைவுகள், முன்னெச்சரிக்கைகள் அல்லது சேமிப்பு பற்றி நீங்கள் கேட்கலாம்.\n\n**உங்கள் தற்போதைய மருந்துகள்:**\n${medListText}\n\n*குறிப்பு: இது பொதுக் கல்வித் தகவல் மட்டுமே. மருத்துவ பரிந்துரை அல்லது அளவு மாற்றங்களுக்கு உங்கள் மருத்துவரை அணுகவும்.*`;
+    return `"**${question}**" பற்றி நான் பொதுத் தகவலைத் தருகிறேன்.\n\nஆஃப்லைன் பயன்முறையில் உள்ளதால், **Metformin, Lisinopril, Losartan, Atorvastatin, Aspirin, Amlodipine, Omeprazole, Pantoprazole, Paracetamol, Ibuprofen, Warfarin, Clopidogrel, Levothyroxine** போன்ற பொதுவான மருந்துகள், **மருந்து தவறிய நிலை**, **உணவுடன் எடுப்பது**, **பயணம்**, மற்றும் **உங்கள் அட்டவணை** பற்றி விரிவாகப் பதிலளிக்க முடியும்.\n\n**உங்கள் தற்போதைய மருந்துகள்:**\n${medListText}${disclaimerTa}`;
   }
 
-  return `I'm **Dosyn AI**. I can explain the general purpose, common side effects, precautions, storage, and existing schedule instructions for any medicine.\n\n**Your active schedule:**\n${medListText}\n\nTry asking: *"What are the side effects of Metformin?"* or *"How should I store Atorvastatin?"*\n\n*Note: This is general educational information only, not personalized medical advice. Always consult your doctor or pharmacist before making any changes.*`;
+  return `Thanks for asking about "**${question}**".\n\nRight now Dosyn AI is answering using the built-in offline medical knowledge base. You can ask me directly about:\n• **Specific medicines** (e.g., Metformin, Lisinopril, Losartan, Atorvastatin, Aspirin, Amlodipine, Omeprazole, Pantoprazole, Paracetamol/Dolo, Ibuprofen, Warfarin, Clopidogrel, Levothyroxine)\n• **Everyday rules** (missed dose, with/after food, crushing pills, travel, expiration, alcohol)\n• **Your schedule** (ask *"What is my medication schedule?"*)\n\n**Your active schedule:**\n${medListText}${disclaimerEn}`;
 }
