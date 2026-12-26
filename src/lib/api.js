@@ -1,4 +1,9 @@
-const API_BASE = import.meta.env.VITE_API_URL || '';
+import { handleLocalApi } from './localBackend';
+
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const isNativeApp =
+  typeof window !== 'undefined' &&
+  (Boolean(window.Capacitor?.isNativePlatform?.()) || window.location.protocol === 'capacitor:');
 
 export function getToken() {
   return localStorage.getItem('dm_token') || '';
@@ -13,24 +18,38 @@ export async function apiFetch(endpoint, options = {}) {
   const token = getToken();
   const isFormData = options.body instanceof FormData;
 
+  // Use instant on-device backend when signed in locally OR when running standalone APK without a deployed API URL
+  if (!isFormData && (token.startsWith('local.') || (!API_BASE && isNativeApp))) {
+    return handleLocalApi(endpoint, options, token);
+  }
+
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  try {
+    const response = await fetch(`${API_BASE}${endpoint}`, {
+      ...options,
+      headers,
+    });
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const err = new Error(data.error || `Request failed (${response.status})`);
-    err.status = response.status;
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const err = new Error(data.error || `Request failed (${response.status})`);
+      err.status = response.status;
+      throw err;
+    }
+    return data;
+  } catch (err) {
+    const isNetworkError =
+      err instanceof TypeError || /failed to fetch|network|load failed/i.test(err?.message || '');
+    if (isNetworkError && !isFormData) {
+      return handleLocalApi(endpoint, options, token);
+    }
     throw err;
   }
-  return data;
 }
 
 export function getFileDownloadUrl(prescriptionId) {
