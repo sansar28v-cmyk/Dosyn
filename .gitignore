@@ -80,7 +80,7 @@ android/local.properties
 
 # gatsby files
 .cache/
-public
+# NOTE: keep Vite's public/ folder tracked for Dosyn logo & app icon!
 
 # vuepress build output
 .vuepress/dist
