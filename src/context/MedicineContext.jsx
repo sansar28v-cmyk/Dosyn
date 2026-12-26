@@ -1,6 +1,6 @@
 import React, { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import { apiFetch, getToken, setToken } from '../lib/api';
-import { requestAlarmPermission, syncMedicineAlarms } from '../lib/notifications';
+import { requestAlarmPermission, syncMedicineAlarms, sendRefillAlert } from '../lib/notifications';
 
 const MedicineContext = createContext();
 
@@ -173,6 +173,9 @@ export const MedicineProvider = ({ children }) => {
       method: 'POST',
       body: JSON.stringify({ medicineId, status, scheduledTime, notes }),
     });
+    if (status === 'taken' && res?.medicine && Number(res.medicine.quantity) <= Number(res.medicine.refillThreshold ?? 5)) {
+      sendRefillAlert(res.medicine);
+    }
     await refreshAll();
     return res.log;
   };

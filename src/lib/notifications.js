@@ -194,3 +194,36 @@ export async function scheduleTestAlarm() {
     return { ok: false, message: err?.message || 'Could not schedule test alarm.' };
   }
 }
+
+/**
+ * Fires an immediate low-stock refill alert notification on Android when stock hits <= refillThreshold.
+ */
+export async function sendRefillAlert(med) {
+  if (!med || !isNative()) return;
+  try {
+    const granted = await requestAlarmPermission();
+    if (!granted) return;
+    await ensureNotificationChannel();
+    const qty = Number(med.quantity ?? 0);
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: stableId(`refill:${med.id}`),
+          title: `Refill Alert: ${med.name} (${med.dosage})`,
+          body:
+            qty === 0
+              ? `Out of stock! Please refill ${med.name} immediately.`
+              : `Only ${qty} dose${qty === 1 ? '' : 's'} remaining. Consider refilling soon.`,
+          channelId: CHANNEL_ID,
+          sound: 'dosyn_alarm.wav',
+          schedule: {
+            at: new Date(Date.now() + 800),
+            allowWhileIdle: true,
+          },
+        },
+      ],
+    });
+  } catch (err) {
+    console.warn('Could not send refill alert:', err);
+  }
+}

@@ -241,6 +241,15 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
     if (idx === -1) throw new Error('Medicine not found.');
     if (isRefill && method === 'POST') {
       db.medicines[idx].quantity = db.medicines[idx].totalQuantity || 30;
+      const medName = db.medicines[idx].name;
+      db.notifications.forEach((n) => {
+        if (n.type === 'refill' && n.userId === session.id && n.medicineId === medId) {
+          n.read = true;
+        }
+        if (n.type === 'refill' && n.userId === session.id && n.title?.includes(medName)) {
+          n.read = true;
+        }
+      });
       saveDB(db);
       return { medicine: db.medicines[idx] };
     }
@@ -281,8 +290,37 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
     if (existingIdx >= 0) db.logs[existingIdx] = log;
     else db.logs.push(log);
     if (med) {
-      if (body.status === 'taken' && prevStatus !== 'taken' && med.quantity > 0) med.quantity = Math.max(0, med.quantity - 1);
-      else if (prevStatus === 'taken' && body.status !== 'taken') med.quantity += 1;
+      if (body.status === 'taken' && prevStatus !== 'taken' && med.quantity > 0) {
+        med.quantity = Math.max(0, med.quantity - 1);
+        const threshold = Number(med.refillThreshold ?? 5);
+        if (med.quantity <= threshold) {
+          // Deduplicate unread refill alert for this medicine
+          const existingNotif = db.notifications.find(
+            (n) => n.userId === session.id && n.type === 'refill' && !n.read && (n.medicineId === med.id || n.title?.includes(med.name))
+          );
+          const msg = med.quantity === 0
+            ? `You have run out of ${med.name} (${med.dosage}). Please refill immediately.`
+            : `Only ${med.quantity} dose${med.quantity === 1 ? '' : 's'} remaining (alert set at ${threshold}). Please refill soon.`;
+          if (existingNotif) {
+            existingNotif.title = `Low stock: ${med.name} (${med.dosage})`;
+            existingNotif.message = msg;
+            existingNotif.createdAt = new Date().toISOString();
+          } else {
+            db.notifications.push({
+              id: `refill-${Date.now()}`,
+              userId: session.id,
+              medicineId: med.id,
+              type: 'refill',
+              title: `Low stock: ${med.name} (${med.dosage})`,
+              message: msg,
+              read: false,
+              createdAt: new Date().toISOString(),
+            });
+          }
+        }
+      } else if (prevStatus === 'taken' && body.status !== 'taken') {
+        med.quantity += 1;
+      }
     }
     if (med && body.status === 'missed') {
       const patient = db.users.find((u) => u.id === session.id);
