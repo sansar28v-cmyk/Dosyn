@@ -83,6 +83,15 @@ const Assistant = () => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
+  // Keep latest message & input bar visible whenever the mobile keyboard opens/resizes
+  useEffect(() => {
+    const scrollOnResize = () => {
+      setTimeout(() => endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 80);
+    };
+    window.visualViewport?.addEventListener('resize', scrollOnResize);
+    return () => window.visualViewport?.removeEventListener('resize', scrollOnResize);
+  }, []);
+
   useEffect(() => {
     return () => {
       recognitionRef.current?.stop?.();
@@ -409,6 +418,7 @@ const Assistant = () => {
           <input
             type="text"
             className="hc-input flex-1 min-w-0"
+            onFocus={() => setTimeout(() => endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 200)}
             placeholder={
               listening
                 ? (language === 'ta' ? 'கேட்கிறது…' : 'Listening…')
