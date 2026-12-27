@@ -374,20 +374,31 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
         if (patient && !link.patientId) {
           link.patientId = patient.id;
           link.patientName = patient.name;
-          link.status = link.consentGranted ? 'active' : 'pending_consent';
+          link.status = link.consentGranted ? 'active' : 'paused';
           saveDB(db);
         }
-        const patientMeds = patient && link.consentGranted ? db.medicines.filter((m) => m.userId === patient.id) : [];
-        const patientLogs = patient && link.consentGranted ? db.logs.filter((l) => l.userId === patient.id) : [];
-        const todaySlots = patientMeds.flatMap((med) => {
-          const times = Array.isArray(med.times) && med.times.length > 0 ? med.times : ['08:00'];
-          return times.map((time) => {
-            const match = [...patientLogs]
-              .filter((l) => l.medicineId === med.id && l.date === today && (l.scheduledTime === time || times.length === 1))
-              .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))[0];
-            return { medId: med.id, time, status: match?.status || 'pending' };
+        // Always check live medicines/logs matching patient id or email
+        const patientMeds = patient && link.consentGranted
+          ? db.medicines.filter((m) => m.userId === patient.id)
+          : [];
+        const patientLogs = patient && link.consentGranted
+          ? db.logs.filter((l) => l.userId === patient.id)
+          : [];
+        const todayDay = new Date().getDay();
+        const todaySlots = patientMeds
+          .filter((med) => {
+            const days = Array.isArray(med.daysOfWeek) && med.daysOfWeek.length > 0 ? med.daysOfWeek : [0, 1, 2, 3, 4, 5, 6];
+            return days.includes(todayDay);
+          })
+          .flatMap((med) => {
+            const times = Array.isArray(med.times) && med.times.length > 0 ? med.times : ['08:00'];
+            return times.map((time) => {
+              const match = [...patientLogs]
+                .filter((l) => l.medicineId === med.id && l.date === today && (l.scheduledTime === time || times.length === 1))
+                .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))[0];
+              return { medId: med.id, time, status: match?.status || 'pending' };
+            });
           });
-        });
         const totalToday = todaySlots.length;
         const takenToday = todaySlots.filter((s) => s.status === 'taken').length;
         const missedToday = todaySlots.filter((s) => s.status === 'missed').length;
