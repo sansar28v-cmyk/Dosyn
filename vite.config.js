@@ -5,6 +5,9 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
+    watch: {
+      ignored: ['**/android/**', '**/dist/**', '**/releases/**', '**/server/**'],
+    },
     proxy: {
       '/api': {
         target: 'http://localhost:5000',
