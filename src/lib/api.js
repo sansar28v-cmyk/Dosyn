@@ -1,4 +1,5 @@
 import { handleLocalApi } from './localBackend';
+import { handleSupabaseApi } from './supabaseApi';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const isNativeApp =
@@ -17,6 +18,12 @@ export function setToken(token) {
 export async function apiFetch(endpoint, options = {}) {
   const token = getToken();
   const isFormData = options.body instanceof FormData;
+
+  // Route Supabase Google OAuth sessions directly to Supabase Postgres (skip /api/chat so OpenRouter works!)
+  const authProvider = localStorage.getItem('dm_auth_provider');
+  if (authProvider === 'supabase' && !isFormData && !endpoint.startsWith('/api/chat')) {
+    return handleSupabaseApi(endpoint, options);
+  }
 
   // Use instant on-device backend when signed in locally OR when running standalone APK without a deployed API URL
   if (!isFormData && (token.startsWith('local.') || (!API_BASE && isNativeApp))) {

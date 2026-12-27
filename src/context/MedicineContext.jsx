@@ -62,51 +62,68 @@ export const MedicineProvider = ({ children }) => {
   // Hydrate Supabase Google OAuth sessions automatically when returning from redirect
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return undefined;
+    let active = true;
 
     const hydrateOAuthUser = async (session) => {
-      if (!session?.user) return;
-      const pendingRole = localStorage.getItem('dosyn_pending_oauth_role') || 'patient';
-      const email = (session.user.email || '').toLowerCase();
-      const name =
-        session.user.user_metadata?.full_name ||
-        session.user.user_metadata?.name ||
-        email.split('@')[0];
+      if (!session?.user || !active) return;
+      try {
+        const pendingRole = localStorage.getItem('dosyn_pending_oauth_role') || 'patient';
+        const email = (session.user.email || '').toLowerCase();
+        const name =
+          session.user.user_metadata?.full_name ||
+          session.user.user_metadata?.name ||
+          email.split('@')[0];
 
-      // Read or create profile row in Supabase
-      const { data: existingProfile } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', session.user.id)
-        .maybeSingle();
+        let existingProfile = null;
+        try {
+          const { data } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', session.user.id)
+            .maybeSingle();
+          existingProfile = data || null;
 
-      if (!existingProfile) {
-        await supabase.from('profiles').upsert({
-          id: session.user.id,
-          email,
-          name,
-          role: pendingRole === 'caregiver' ? 'caregiver' : 'patient',
+          if (!existingProfile) {
+            await supabase.from('profiles').upsert({
+              id: session.user.id,
+              email,
+              name,
+              role: pendingRole === 'caregiver' ? 'caregiver' : 'patient',
+            });
+          }
+        } catch (profileErr) {
+          console.warn('Profile sync warning:', profileErr);
+        }
+
+        if (!active) return;
+        const finalProfile = existingProfile || { id: session.user.id, email, name, role: pendingRole };
+        localStorage.removeItem('dosyn_pending_oauth_role');
+        localStorage.setItem('dm_auth_provider', 'supabase');
+        setToken(session.access_token);
+        setUser({
+          id: finalProfile.id || session.user.id,
+          email: finalProfile.email || email,
+          name: finalProfile.name || name,
+          phone: finalProfile.phone || '',
+          role: finalProfile.role || pendingRole,
+          age: finalProfile.age || null,
+          conditions: finalProfile.conditions || [],
+          allergies: finalProfile.allergies || [],
+          emergencyContact: finalProfile.emergency_contact || null,
+          preferredLanguage: finalProfile.preferred_language || 'en',
+          largeTextMode: Boolean(finalProfile.large_text_mode),
+          provider: 'google',
+          loggedIn: true,
         });
-      }
 
-      const finalProfile = existingProfile || { id: session.user.id, email, name, role: pendingRole };
-      localStorage.removeItem('dosyn_pending_oauth_role');
-      setToken(session.access_token);
-      setUser({
-        id: finalProfile.id,
-        email: finalProfile.email || email,
-        name: finalProfile.name || name,
-        phone: finalProfile.phone || '',
-        role: finalProfile.role || pendingRole,
-        age: finalProfile.age || null,
-        conditions: finalProfile.conditions || [],
-        allergies: finalProfile.allergies || [],
-        emergencyContact: finalProfile.emergency_contact || null,
-        preferredLanguage: finalProfile.preferred_language || 'en',
-        largeTextMode: Boolean(finalProfile.large_text_mode),
-        provider: 'google',
-        loggedIn: true,
-      });
-      setAuthLoading(false);
+        // Remove OAuth hash fragment cleanly after Supabase captures the session
+        if (window.location.hash && window.location.hash.includes('access_token')) {
+          window.history.replaceState(null, '', window.location.pathname || '/');
+        }
+        await refreshAll();
+      } finally {
+        if (active) setAuthLoading(false);
+      }
     };
 
     supabase.auth.getSession().then(({ data }) => {
@@ -117,14 +134,24 @@ export const MedicineProvider = ({ children }) => {
       if (session) hydrateOAuthUser(session);
     });
 
-    return () => sub?.subscription?.unsubscribe?.();
+    return () => {
+      active = false;
+      sub?.subscription?.unsubscribe?.();
+    };
   }, [setUser]);
 
-  // Hydrate existing session on load
+  // Hydrate existing session on load (skip Express /api/auth/me for Supabase OAuth sessions!)
   useEffect(() => {
     let active = true;
     const init = async () => {
       const token = getToken();
+      const provider = localStorage.getItem('dm_auth_provider');
+      const hasOAuthHash = window.location.hash?.includes('access_token') || window.location.search?.includes('code=');
+      if (provider === 'supabase' || hasOAuthHash) {
+        if (hasOAuthHash) return; // let Supabase listener finish hydration
+        if (active) setAuthLoading(false);
+        return;
+      }
       if (!token) {
         if (active) setAuthLoading(false);
         return;
@@ -178,6 +205,7 @@ export const MedicineProvider = ({ children }) => {
   };
 
   const logout = () => {
+    localStorage.removeItem('dm_auth_provider');
     if (supabase) supabase.auth.signOut().catch(() => {});
     setToken('');
     setUser({ loggedIn: false, role: 'patient', name: '', email: '' });

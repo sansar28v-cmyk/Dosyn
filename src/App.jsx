@@ -50,10 +50,25 @@ const PageTransition = ({ children }) => {
 };
 
 const AppContent = () => {
+  const { user, authLoading } = useMedicine();
   const location = useLocation();
   const isAuthPage = ['/login', '/signup'].includes(location.pathname);
 
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F6FAF8]">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm text-slate-500">Loading Dosyn…</p>
+        </div>
+      </div>
+    );
+  }
+
   if (isAuthPage) {
+    if (user?.loggedIn) {
+      return <Navigate to={user?.role === 'caregiver' ? '/caregivers' : '/'} replace />;
+    }
     return (
       <Routes location={location}>
         <Route path="/login" element={<Login />} />
