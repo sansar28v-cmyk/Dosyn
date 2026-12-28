@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, Plus, Trash2, AlertCircle } from 'lucide-react';
 import { useMedicine } from '../context/MedicineContext';
+import { TechHeading } from '../components/reactbits';
 
 const DAYS_OPTIONS = [
   { id: 1, short: 'Mon' },
@@ -130,9 +131,9 @@ const AddMedicine = () => {
         >
           <ArrowLeft size={18} />
         </button>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {isEditing ? 'Edit Medication' : 'Add Medication'}
+        <div className="min-w-0 flex-1">
+          <h1>
+            <TechHeading text={isEditing ? 'Edit Medication' : 'Add Medication'} size={26} height={40} />
           </h1>
           <p className="text-sm text-slate-500">
             Configure dosage instructions, reminder times, and inventory alerts

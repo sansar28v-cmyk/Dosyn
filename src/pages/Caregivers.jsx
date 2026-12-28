@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useMedicine } from '../context/MedicineContext';
 import { apiFetch } from '../lib/api';
-import { BlurText } from '../components/reactbits';
+import { TechHeading } from '../components/reactbits';
 
 const Caregivers = () => {
   const { user, notifications, markNotificationRead } = useMedicine();
@@ -139,9 +139,9 @@ const Caregivers = () => {
   return (
     <div className="hc-page">
       <header className="mb-6 flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            <BlurText text={user?.role === 'caregiver' ? 'Caregiver Monitoring Portal' : 'Caregivers & Consent'} />
+        <div className="min-w-0 flex-1">
+          <h1>
+            <TechHeading text={user?.role === 'caregiver' ? 'Caregiver Monitoring Portal' : 'Caregivers & Consent'} size={26} height={40} />
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             {user?.role === 'caregiver'

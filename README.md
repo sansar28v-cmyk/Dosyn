@@ -10,7 +10,7 @@ Smart medication reminders, digital prescription analysis, bilingual voice AI gu
 
 <p>
   <a href="https://github.com/sansar28v-cmyk/Dosyn/raw/main/releases/Dosyn.apk">
-    <img src="https://img.shields.io/badge/Download_APK-Android_v1.1_(4.97_MB)-059669?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
+    <img src="https://img.shields.io/badge/Download_APK-Android_v1.1_(5.23_MB)-059669?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
   </a>
 </p>
 
@@ -36,7 +36,7 @@ Smart medication reminders, digital prescription analysis, bilingual voice AI gu
 
 | Platform | Package | Size | Download |
 | :--- | :--- | :--- | :--- |
-| **Android (APK)** | `Dosyn.apk` (Debug Signed, v1.1) | **4.97 MB** (5.21 MB decimal) | [**Download Dosyn.apk**](https://github.com/sansar28v-cmyk/Dosyn/raw/main/releases/Dosyn.apk) |
+| **Android (APK)** | `Dosyn.apk` (Debug Signed, v1.1) | **5.23 MB** (5.48 MB decimal) | [**Download Dosyn.apk**](https://github.com/sansar28v-cmyk/Dosyn/raw/main/releases/Dosyn.apk) |
 
 > **Installation Note:** On Android, if prompted *"For your security, your phone isn't allowed to install unknown apps"*, tap **Settings → Allow from this source** and continue installing.
 

@@ -190,6 +190,23 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
     return { token: encodeToken(found), user: sanitizeUser(found) };
   }
 
+  // Allow AI assistant chat for Supabase Google OAuth sessions even without a local. token
+  if (path === '/api/chat' && method === 'POST') {
+    const lang = body.language || 'en';
+    const userMeds = session ? db.medicines.filter((m) => m.userId === session.id) : [];
+    const userText = typeof body.message === 'string' ? body.message : body.message?.content || '';
+    const content = generateLocalAssistantReply(userText, userMeds, lang);
+    return {
+      content,
+      source: 'curated-knowledge',
+      language: lang,
+      disclaimer:
+        lang === 'ta'
+          ? 'AI கல்வித் தகவல் மட்டுமே — மருத்துவ ஆலோசனை அல்ல.'
+          : 'AI-generated educational information — not personalized medical advice.',
+    };
+  }
+
   if (!session) throw new Error('Please sign in to continue.');
 
   if (path === '/api/auth/me') {
@@ -561,21 +578,5 @@ export function handleLocalApi(endpoint, options = {}, token = '') {
     saveDB(db);
     return { analysis: rx.analysis, prescription: rx };
   }
-  if (path === '/api/chat' && method === 'POST') {
-    const lang = body.language || 'en';
-    const userMeds = db.medicines.filter((m) => m.userId === session.id);
-    const userText = typeof body.message === 'string' ? body.message : body.message?.content || '';
-    const content = generateLocalAssistantReply(userText, userMeds, lang);
-    return {
-      content,
-      source: 'curated-knowledge',
-      language: lang,
-      disclaimer:
-        lang === 'ta'
-          ? 'AI கல்வித் தகவல் மட்டுமே — மருத்துவ ஆலோசனை அல்ல.'
-          : 'AI-generated educational information — not personalized medical advice.',
-    };
-  }
-
   return {};
 }

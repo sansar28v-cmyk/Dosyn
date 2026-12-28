@@ -10,3 +10,6 @@ export { AnimatedContent } from './AnimatedContent';
 export { CircularProgress } from './CircularProgress';
 export { ShinyBadge } from './ShinyBadge';
 export { default as Iridescence } from './Iridescence';
+export { default as PromptBar } from './PromptBar';
+export { default as LatticeLoader } from './LatticeLoader';
+export { default as TechText, TechHeading } from './TechText';

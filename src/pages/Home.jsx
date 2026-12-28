@@ -20,7 +20,7 @@ import {
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { useMedicine } from '../context/MedicineContext';
 import {
-  BlurText,
+  TechHeading,
   CountUp,
   SpotlightCard,
   AnimatedContent,
@@ -117,8 +117,8 @@ const Home = () => {
               <Sparkles size={11} /> AI Care
             </ShinyBadge>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            <BlurText text={user?.name || 'Welcome back'} />
+          <h1>
+            <TechHeading text={user?.name || 'Welcome back'} size={30} height={44} />
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}

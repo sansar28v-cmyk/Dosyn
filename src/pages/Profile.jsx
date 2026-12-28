@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useMedicine } from '../context/MedicineContext';
+import { TechHeading } from '../components/reactbits';
 
 const Profile = () => {
   const { user, updateProfile, logout } = useMedicine();
@@ -67,8 +68,10 @@ const Profile = () => {
           <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-bold text-lg flex items-center justify-center">
             {(user?.name || 'U').charAt(0).toUpperCase()}
           </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{user?.name || 'Profile'}</h1>
+          <div className="min-w-0 flex-1">
+            <h1>
+              <TechHeading text={user?.name || 'Profile'} size={26} height={40} />
+            </h1>
             <p className="text-sm text-slate-500 capitalize">
               {user?.email} • {user?.role || 'patient'} account
             </p>

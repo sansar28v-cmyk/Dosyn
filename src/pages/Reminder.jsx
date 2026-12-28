@@ -15,7 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useMedicine } from '../context/MedicineContext';
-import { BlurText, SpotlightCard } from '../components/reactbits';
+import { TechHeading, SpotlightCard } from '../components/reactbits';
 import { scheduleTestAlarm } from '../lib/notifications';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -68,9 +68,9 @@ const Reminder = () => {
   return (
     <div className="hc-page">
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            <BlurText text="Medication Reminders" />
+        <div className="min-w-0 flex-1">
+          <h1>
+            <TechHeading text="Medication Reminders" size={26} height={40} />
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             Daily & weekly schedules, dose tracking, and refill inventory

@@ -44,6 +44,14 @@ export async function apiFetch(endpoint, options = {}) {
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
+      // If a Supabase Google session calls /api/chat and Express rejects the token, fall back to built-in AI knowledge
+      if (
+        authProvider === 'supabase' &&
+        endpoint.startsWith('/api/chat') &&
+        (response.status === 401 || response.status === 403 || response.status >= 500)
+      ) {
+        return handleLocalApi(endpoint, options, token);
+      }
       const err = new Error(data.error || `Request failed (${response.status})`);
       err.status = response.status;
       throw err;

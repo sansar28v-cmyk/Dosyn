@@ -1,19 +1,18 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
-  Send,
   Sparkles,
   User,
   ShieldCheck,
   Globe,
-  Loader2,
-  Mic,
-  MicOff,
   Volume2,
   VolumeX,
+  Pill,
+  Info,
+  Clock,
 } from 'lucide-react';
 import { useMedicine } from '../context/MedicineContext';
 import { apiFetch } from '../lib/api';
-import { BlurText } from '../components/reactbits';
+import { TechHeading, PromptBar, LatticeLoader } from '../components/reactbits';
 
 const STARTER_PROMPTS = {
   en: [
@@ -27,6 +26,32 @@ const STARTER_PROMPTS = {
     'அடோர்வாஸ்டாடின் (Atorvastatin) பக்க விளைவுகள் என்ன?',
     'லிசினோப்ரில் (Lisinopril) மருந்தை எப்படிச் சேமிப்பது?',
     'ஆஸ்பிரின் (Aspirin) எடுக்கும் வழிமுறைகளை விளக்கவும்.',
+  ],
+};
+
+const DOSYN_MODELS = [
+  { key: 'dosyn-ai', name: 'Dosyn AI', tag: 'Medication Q&A' },
+  { key: 'dosyn-simple', name: 'Plain Language', tag: 'Easy to read' },
+];
+
+const DOSYN_EFFORTS = {
+  en: ['Brief', 'Balanced', 'Detailed'],
+  ta: ['சுருக்கம்', 'சமநிலை', 'விரிவானது'],
+};
+
+const DOSYN_COMMANDS = {
+  en: [
+    { key: 'explain', name: '/explain', description: 'Plain-language overview of a medicine', insert: 'Explain what this medicine is generally used for: ' },
+    { key: 'sideeffects', name: '/sideeffects', description: 'Common side effects & precautions', insert: 'What are the common side effects and precautions for ' },
+    { key: 'storage', name: '/storage', description: 'How to store a medicine safely', insert: 'How should I store ' },
+    { key: 'schedule', name: '/schedule', description: 'Clarify dosing schedule instructions', insert: 'Explain the general schedule instructions for ' },
+    { key: 'interactions', name: '/interactions', description: 'Things to avoid with a medicine', insert: 'What foods or medicines should generally be discussed with a doctor when taking ' },
+  ],
+  ta: [
+    { key: 'explain', name: '/explain', description: 'மருந்தின் பொதுப் பயன்பாடு', insert: 'இந்த மருந்தின் பொதுப் பயன்பாட்டை விளக்கவும்: ' },
+    { key: 'sideeffects', name: '/sideeffects', description: 'பொதுவான பக்க விளைவுகள்', insert: 'இந்த மருந்தின் பொதுவான பக்க விளைவுகள் என்ன: ' },
+    { key: 'storage', name: '/storage', description: 'பாதுகாப்பாகச் சேமிக்கும் முறை', insert: 'இந்த மருந்தை எப்படிச் சேமிப்பது: ' },
+    { key: 'schedule', name: '/schedule', description: 'மருந்து எடுக்கும் வழிமுறைகள்', insert: 'இந்த மருந்து எடுக்கும் நேர வழிமுறைகளை விளக்கவும்: ' },
   ],
 };
 
@@ -69,14 +94,13 @@ const Assistant = () => {
           : 'AI-generated educational information — not personalized medical advice.',
     },
   ]);
-  const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
 
   // Voice input (Speech-to-Text) & Read-aloud (Text-to-Speech)
-  const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const [speakingIdx, setSpeakingIdx] = useState(null);
   const recognitionRef = useRef(null);
+  const abortControllerRef = useRef(null);
   const endRef = useRef(null);
 
   useEffect(() => {
@@ -95,10 +119,58 @@ const Assistant = () => {
   useEffect(() => {
     return () => {
       recognitionRef.current?.stop?.();
+      abortControllerRef.current?.abort?.();
       window.DosynTTS?.stop?.();
       window.speechSynthesis?.cancel?.();
     };
   }, []);
+
+  const sources = useMemo(() => {
+    const medSources = medicines.slice(0, 6).map((med) => ({
+      key: `med-${med.id}`,
+      name: med.name,
+      description: [med.dosage, med.timing || med.frequency].filter(Boolean).join(' • ') || 'Active medicine',
+      icon: <Pill size={15} />,
+      insert: `${med.name}`,
+    }));
+
+    const quickSources =
+      language === 'ta'
+        ? [
+            {
+              key: 'side-effects',
+              name: 'பக்க விளைவுகள்',
+              description: 'பொதுவான முன்னெச்சரிக்கைகள்',
+              icon: <Info size={15} />,
+              insert: 'பக்க விளைவுகள் மற்றும் முன்னெச்சரிக்கைகள்: ',
+            },
+            {
+              key: 'schedule-help',
+              name: 'மருந்து நேரம்',
+              description: 'அட்டவணை வழிகாட்டி',
+              icon: <Clock size={15} />,
+              insert: 'என் மருந்து அட்டவணை பற்றி விளக்கவும்: ',
+            },
+          ]
+        : [
+            {
+              key: 'side-effects',
+              name: 'Side effects',
+              description: 'Common effects & precautions',
+              icon: <Info size={15} />,
+              insert: 'Common side effects of ',
+            },
+            {
+              key: 'schedule-help',
+              name: 'My schedule',
+              description: 'Active dosing instructions',
+              icon: <Clock size={15} />,
+              insert: 'Explain my current schedule instructions for ',
+            },
+          ];
+
+    return [...medSources, ...quickSources];
+  }, [medicines, language]);
 
   const stopSpeaking = () => {
     window.DosynTTS?.stop?.();
@@ -118,7 +190,6 @@ const Assistant = () => {
     if (window.DosynTTS?.speak) {
       setSpeakingIdx(idx);
       window.DosynTTS.speak(clean, language);
-      // Automatically reset button state roughly after speech duration
       const approxMs = Math.min(30000, Math.max(2500, clean.length * 68));
       setTimeout(() => setSpeakingIdx((curr) => (curr === idx ? null : curr)), approxMs);
       return;
@@ -137,80 +208,69 @@ const Assistant = () => {
     window.speechSynthesis.speak(utterance);
   };
 
-  const toggleListening = () => {
-    setVoiceError('');
-    if (listening) {
-      recognitionRef.current?.stop?.();
-      setListening(false);
-      return;
-    }
-
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setVoiceError(
-        language === 'ta'
-          ? 'இந்த உலாவியில் குரல் உள்ளீடு ஆதரிக்கப்படவில்லை. Chrome அல்லது Edge பயன்படுத்தவும்.'
-          : 'Voice input is not supported in this browser. Please use Chrome, Edge, or Safari.'
-      );
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = language === 'ta' ? 'ta-IN' : 'en-IN';
-    recognition.interimResults = true;
-    recognition.continuous = false;
-
-    let finalTranscript = '';
-
-    recognition.onstart = () => {
-      setListening(true);
+  const handleDictate = () =>
+    new Promise((resolve) => {
       setVoiceError('');
-    };
-
-    recognition.onresult = (event) => {
-      let interim = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const transcript = event.results[i][0].transcript;
-        if (event.results[i].isFinal) {
-          finalTranscript += transcript + ' ';
-        } else {
-          interim += transcript;
-        }
-      }
-      setInput((finalTranscript + interim).trim());
-    };
-
-    recognition.onerror = (event) => {
-      setListening(false);
-      if (event.error === 'not-allowed') {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
         setVoiceError(
           language === 'ta'
-            ? 'மைக்ரோஃபோன் அனுமதி மறுக்கப்பட்டது. உலாவி அமைப்புகளில் அனுமதிக்கவும்.'
-            : 'Microphone permission denied. Please allow microphone access in your browser.'
+            ? 'இந்த உலாவியில் குரல் உள்ளீடு ஆதரிக்கப்படவில்லை. Chrome அல்லது Edge பயன்படுத்தவும்.'
+            : 'Voice input is not supported in this browser. Please use Chrome, Edge, or Safari.'
         );
-      } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
-        setVoiceError(`Voice error: ${event.error}`);
+        resolve('');
+        return;
       }
-    };
 
-    recognition.onend = () => {
-      setListening(false);
-      const text = finalTranscript.trim();
-      if (text) {
-        sendMessage(text);
+      const recognition = new SpeechRecognition();
+      recognition.lang = language === 'ta' ? 'ta-IN' : 'en-IN';
+      recognition.interimResults = false;
+      recognition.continuous = false;
+
+      let finalTranscript = '';
+
+      recognition.onresult = (event) => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            finalTranscript += event.results[i][0].transcript + ' ';
+          }
+        }
+      };
+
+      recognition.onerror = (event) => {
+        if (event.error === 'not-allowed') {
+          setVoiceError(
+            language === 'ta'
+              ? 'மைக்ரோஃபோன் அனுமதி மறுக்கப்பட்டது. உலாவி அமைப்புகளில் அனுமதிக்கவும்.'
+              : 'Microphone permission denied. Please allow microphone access in your browser.'
+          );
+        } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          setVoiceError(`Voice error: ${event.error}`);
+        }
+        resolve('');
+      };
+
+      recognition.onend = () => {
+        recognitionRef.current = null;
+        resolve(finalTranscript.trim());
+      };
+
+      recognitionRef.current = recognition;
+      try {
+        recognition.start();
+      } catch {
+        resolve('');
       }
-    };
+    });
 
-    recognitionRef.current = recognition;
-    recognition.start();
+  const handleDictateStop = () => {
+    recognitionRef.current?.stop?.();
   };
 
   const switchLanguage = (lang) => {
     stopSpeaking();
-    if (listening) {
-      recognitionRef.current?.stop?.();
-      setListening(false);
-    }
+    recognitionRef.current?.stop?.();
+    abortControllerRef.current?.abort?.();
     setVoiceError('');
     setLanguage(lang);
     setMessages([
@@ -228,52 +288,79 @@ const Assistant = () => {
     ]);
   };
 
-  const sendMessage = async (textOverride) => {
-    const query = (textOverride ?? input).trim();
+  const sendMessage = async (textOverride, meta) => {
+    const query = (textOverride ?? '').trim();
     if (!query || loading) return;
 
     const userMsg = { role: 'user', content: query };
     setMessages((prev) => [...prev, userMsg]);
-    setInput('');
     setLoading(true);
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const startedAt = performance.now();
+
+    // Include gentle style hint only when user picks a specific mode/depth
+    const effortHint = meta?.effort;
+    const styleNote =
+      effortHint && !['Balanced', 'சமநிலை'].includes(effortHint)
+        ? ` (Please keep the explanation ${effortHint.toLowerCase()}.)`
+        : meta?.model?.key === 'dosyn-simple'
+        ? ' (Explain in very simple plain language.)'
+        : '';
 
     try {
       const res = await apiFetch('/api/chat', {
         method: 'POST',
+        signal: controller.signal,
         body: JSON.stringify({
-          message: query,
+          message: `${query}${styleNote}`,
           language,
           conversationHistory: messages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
         }),
       });
+      const elapsed = Math.max(0.1, (performance.now() - startedAt) / 1000);
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
           content: res.content,
           disclaimer: res.disclaimer,
+          status: 'done',
+          elapsed,
         },
       ]);
     } catch (err) {
+      if (err?.name === 'AbortError') return;
+      const elapsed = Math.max(0.1, (performance.now() - startedAt) / 1000);
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
           content: err.message || 'Unable to reach AI assistant right now.',
+          status: 'error',
+          elapsed,
         },
       ]);
     } finally {
+      abortControllerRef.current = null;
       setLoading(false);
     }
+  };
+
+  const handleStop = () => {
+    abortControllerRef.current?.abort?.();
+    abortControllerRef.current = null;
+    setLoading(false);
   };
 
   return (
     <div className="hc-page flex flex-col min-h-[calc(100vh-4rem)] lg:min-h-screen">
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Sparkles size={22} className="text-emerald-600" />
-            <BlurText text="AI Medicine Assistant" />
+        <div className="min-w-0 flex-1">
+          <h1 className="flex items-center gap-2 min-w-0">
+            <Sparkles size={22} className="text-emerald-600 shrink-0" />
+            <TechHeading text="AI Medicine Assistant" size={26} height={40} />
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             Type or use voice messages in English & Tamil
@@ -318,7 +405,7 @@ const Assistant = () => {
       )}
 
       {/* Chat Card */}
-      <div className="hc-card flex-1 flex flex-col p-0 overflow-hidden min-h-[420px]">
+      <div className="hc-card flex-1 flex flex-col p-0 overflow-visible min-h-[420px]">
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 custom-scrollbar">
           {messages.map((msg, i) => (
             <div key={i} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
@@ -332,6 +419,27 @@ const Assistant = () => {
                 {msg.role === 'user' ? <User size={15} /> : <Sparkles size={15} />}
               </div>
               <div className="max-w-[85%] min-w-0 space-y-1">
+                {msg.role === 'assistant' && msg.status && (
+                  <div className="px-1 pb-0.5">
+                    <LatticeLoader
+                      status={msg.status}
+                      elapsed={msg.elapsed}
+                      label={language === 'ta' ? 'தயாராகிறது' : 'Thinking'}
+                      doneLabel={language === 'ta' ? 'முடிந்தது' : 'Done in'}
+                      errorLabel={language === 'ta' ? 'தோல்வி' : 'Failed after'}
+                      pattern="orbit"
+                      grid={3}
+                      shape="round"
+                      color="#64748b"
+                      doneColor="#059669"
+                      errorColor="#ef4444"
+                      cellSize={4}
+                      gap={2}
+                      fontSize={12}
+                      showTimer
+                    />
+                  </div>
+                )}
                 <div
                   className={`p-3 sm:p-3.5 rounded-2xl text-sm leading-relaxed break-words ${
                     msg.role === 'user'
@@ -364,11 +472,32 @@ const Assistant = () => {
             </div>
           ))}
           {loading && (
-            <div className="flex items-center gap-3 text-slate-500 text-sm">
-              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                <Loader2 size={15} className="animate-spin" />
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <Sparkles size={15} />
               </div>
-              <span>{language === 'ta' ? 'தகவல் தயாராகிறது…' : 'Preparing educational summary…'}</span>
+              <div className="px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-emerald-50/70 border border-emerald-200/80">
+                <LatticeLoader
+                  status="working"
+                  label={language === 'ta' ? 'தயாராகிறது' : 'Thinking'}
+                  doneLabel={language === 'ta' ? 'முடிந்தது' : 'Done in'}
+                  errorLabel={language === 'ta' ? 'தோல்வி' : 'Failed after'}
+                  pattern="orbit"
+                  grid={3}
+                  shape="round"
+                  color="#059669"
+                  doneColor="#059669"
+                  errorColor="#ef4444"
+                  cellSize={5}
+                  gap={2}
+                  fontSize={13}
+                  step={90}
+                  idleOpacity={0.2}
+                  glow
+                  glowColor="#10b981"
+                  showTimer
+                />
+              </div>
             </div>
           )}
           <div ref={endRef} />
@@ -387,69 +516,38 @@ const Assistant = () => {
           ))}
         </div>
 
-        {/* Live Listening Indicator */}
-        {listening && (
-          <div className="px-4 py-2 bg-red-50 border-t border-red-200 text-red-700 text-xs font-semibold flex items-center justify-between">
-            <span className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
-              {language === 'ta'
-                ? 'குரல் கேட்கிறது… இப்போது பேசுங்கள்'
-                : 'Listening… speak your question now'}
-            </span>
-            <button
-              type="button"
-              onClick={toggleListening}
-              className="underline cursor-pointer"
-            >
-              {language === 'ta' ? 'நிறுத்து' : 'Stop'}
-            </button>
-          </div>
-        )}
-
-        {/* Input + Voice Button */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendMessage();
-          }}
-          className="p-3 sm:p-4 border-t border-slate-200 bg-white flex items-center gap-2"
-        >
-          <button
-            type="button"
-            onClick={toggleListening}
-            disabled={loading}
-            aria-label={listening ? 'Stop voice recording' : 'Start voice message'}
-            title={listening ? 'Stop recording' : 'Ask with voice'}
-            className={`h-11 w-11 rounded-xl flex items-center justify-center shrink-0 border transition-all cursor-pointer disabled:opacity-50 ${
-              listening
-                ? 'bg-red-600 border-red-600 text-white animate-pulse'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-            }`}
-          >
-            {listening ? <MicOff size={18} /> : <Mic size={18} />}
-          </button>
-
-          <input
-            type="text"
-            className="hc-input flex-1 min-w-0"
-            onFocus={() => setTimeout(() => endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 200)}
+        {/* React Bits PromptBar tailored for Dosyn */}
+        <div className="p-3 sm:p-4 border-t border-slate-200/80 bg-slate-50/60 rounded-b-2xl">
+          <PromptBar
             placeholder={
-              listening
-                ? (language === 'ta' ? 'கேட்கிறது…' : 'Listening…')
-                : language === 'ta'
-                ? 'மருந்துப் பெயர் அல்லது கேள்வியை தட்டச்சு செய்க…'
-                : 'Type or tap mic to ask about any medicine…'
+              language === 'ta'
+                ? 'மருந்துப் பெயர் அல்லது கேள்வியை தட்டச்சு செய்க… (@ மருந்துகள், / கட்டளைகள்)'
+                : 'Ask about any medicine… (type @ for your medicines, / for shortcuts)'
             }
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            disabled={loading}
+            sources={sources}
+            commands={DOSYN_COMMANDS[language]}
+            models={DOSYN_MODELS}
+            efforts={DOSYN_EFFORTS[language]}
+            defaultEffort={language === 'ta' ? 'சமநிலை' : 'Balanced'}
+            busy={loading}
+            onSend={sendMessage}
+            onStop={handleStop}
+            onDictate={handleDictate}
+            onDictateStop={handleDictateStop}
+            background="#ffffff"
+            color="#0f172a"
+            menuBackground="#ffffff"
+            sparkColor="#059669"
+            sparkBoost={1}
+            width={1600}
+            radius={20}
+            maxRows={4}
+            morphDuration={240}
+            squash={0.12}
+            tilt={8}
+            pressScale={0.96}
           />
-
-          <button type="submit" disabled={loading || !input.trim()} className="hc-btn-primary h-11 px-3.5 sm:px-4 shrink-0">
-            <Send size={16} />
-            <span className="hidden sm:inline">{language === 'ta' ? 'அனுப்பு' : 'Send'}</span>
-          </button>
-        </form>
+        </div>
       </div>
 
       {medicines.length > 0 && (

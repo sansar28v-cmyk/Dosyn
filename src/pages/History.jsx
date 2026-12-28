@@ -12,7 +12,7 @@ import {
 } from 'recharts';
 import { Download, Check, X, SkipForward, Activity, Calendar, Flame, Copy, CheckCircle2 } from 'lucide-react';
 import { useMedicine } from '../context/MedicineContext';
-import { BlurText, CountUp, SpotlightCard, AnimatedContent } from '../components/reactbits';
+import { TechHeading, CountUp, SpotlightCard, AnimatedContent } from '../components/reactbits';
 
 const History = () => {
   const { analytics, logs, medicines, user } = useMedicine();
@@ -85,9 +85,9 @@ const History = () => {
   return (
     <div className="hc-page">
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            <BlurText text="Health Analytics & Reports" />
+        <div className="min-w-0 flex-1">
+          <h1>
+            <TechHeading text="Health Analytics & Reports" size={26} height={40} />
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             Real-time daily, weekly, and monthly medication activity summaries

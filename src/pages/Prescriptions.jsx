@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useMedicine } from '../context/MedicineContext';
 import { apiFetch, getFileDownloadUrl } from '../lib/api';
-import { BlurText, SpotlightCard, AnimatedContent } from '../components/reactbits';
+import { TechHeading, SpotlightCard, AnimatedContent } from '../components/reactbits';
 
 const Prescriptions = () => {
   const { prescriptions, refreshAll, addMedicine } = useMedicine();
@@ -207,8 +207,8 @@ const Prescriptions = () => {
   return (
     <div className="hc-page">
       <header className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-          <BlurText text="Digital Prescriptions & AI Analysis" />
+        <h1>
+          <TechHeading text="Digital Prescriptions & AI Analysis" size={26} height={40} />
         </h1>
         <p className="text-sm text-slate-500 mt-0.5">
           Drag and drop prescriptions, review extracted details before saving, and screen for potential duplicates or interactions
