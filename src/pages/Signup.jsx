@@ -27,6 +27,8 @@ const Signup = () => {
     if (!res.success) {
       setGoogleLoading(false);
       setError(res.message || 'Unable to start Google Sign-Up.');
+    } else if (res.openedInBrowser) {
+      setGoogleLoading(false);
     }
   };
   const [showPassword, setShowPassword] = useState(false);

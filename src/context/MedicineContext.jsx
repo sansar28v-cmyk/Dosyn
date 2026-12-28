@@ -1,6 +1,8 @@
 import React, { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import { apiFetch, getToken, setToken } from '../lib/api';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
+import { supabase, isSupabaseConfigured, handleOAuthCallbackUrl } from '../lib/supabase';
 import { requestAlarmPermission, syncMedicineAlarms, sendRefillAlert } from '../lib/notifications';
 
 const MedicineContext = createContext();
@@ -134,9 +136,34 @@ export const MedicineProvider = ({ children }) => {
       if (session) hydrateOAuthUser(session);
     });
 
+    // Listen for Android deep-link redirects (com.dosemitra.app://login-callback)
+    let appUrlListener = null;
+    if (Capacitor.isNativePlatform()) {
+      const processDeepLink = async (url) => {
+        if (!url || !url.startsWith('com.dosemitra.app://')) return;
+        const result = await handleOAuthCallbackUrl(url);
+        if (result?.error) {
+          console.error('OAuth callback error:', result.error);
+          if (active) setAuthLoading(false);
+        }
+      };
+
+      CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+        processDeepLink(url);
+      }).then((handle) => {
+        appUrlListener = handle;
+      });
+
+      // Handle cold start from OAuth redirect
+      CapacitorApp.getLaunchUrl().then((launch) => {
+        if (launch?.url) processDeepLink(launch.url);
+      });
+    }
+
     return () => {
       active = false;
       sub?.subscription?.unsubscribe?.();
+      appUrlListener?.remove?.();
     };
   }, [setUser]);
 
